@@ -227,7 +227,7 @@ function assertNativeGraph(files) {
   }
   // Свежий checkout без установки зависимостей и без сохранённого токена.
   expect(workflow.jobs.security).toEqual({
-    name: 'Безопасность',
+    name: 'Source · Dependency, configuration and secret safety',
     'runs-on': 'ubuntu-latest',
     'timeout-minutes': 15,
     steps: [

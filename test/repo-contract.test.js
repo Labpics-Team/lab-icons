@@ -380,7 +380,7 @@ jobs:
     ['native не входит в CI', source => source.replace('needs: [verify, security, benchmark, native]', 'needs: [verify, security, benchmark]')],
     ['удалён native outcome', source => source.replace(' && "$NATIVE_RESULT" == \'success\'', '')],
     ['удалён success outcome', source => source.replace(' && "$BENCHMARK_RESULT" == \'success\'', '')],
-    ['ошибка замаскирована', source => source.replace('    name: Чистый consumer и browser benchmark', '    continue-on-error: true\n    name: Чистый consumer и browser benchmark')],
+    ['ошибка замаскирована', source => source.replace('  benchmark:\n', '  benchmark:\n    continue-on-error: true\n')],
     ['baseline меняется автоматически', source => source.replace('node scripts/bench/compare-consumers.mjs benchmark-results', 'node scripts/bench/compare-consumers.mjs benchmark-results --update')],
     ['вместо consumer выполняется фикстура', source => source.replace('node scripts/bench/compare-consumers.mjs benchmark-results', 'node test/fixture.js')],
   ])('benchmark guard отвергает %s', (_, mutate) => {
