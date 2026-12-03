@@ -248,7 +248,7 @@ function assertNativeGraph(files) {
   const gate = workflow.jobs.required;
   expect(gate.name).toBe('CI');
   expect([...gate.needs].sort()).toEqual(Object.keys(workflow.jobs).filter(id => id !== 'required').sort());
-  expect(gate.if).toBe('${{ always() }}');
+  expect(gate.if).toBe('${{ !cancelled() }}');
   expect(gate['runs-on']).toBe('ubuntu-latest');
   expect(gate.permissions).toEqual({});
   expect(gate['continue-on-error']).toBeUndefined();
