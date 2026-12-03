@@ -51,6 +51,24 @@ describe('common numeric IconSymbol Lottie export', () => {
     expect(exportLottie(calendar, { date, timeZone: '+01' }).ok).toBe(false);
   });
 
+  it('exports the day in the requested time zone across a month boundary', () => {
+    const date = new Date('2026-01-01T00:30:00Z');
+    const glyphContours = digits => digits.map(digit => {
+      const { commands, coordinates } = calendar.semantics.calendar.digits[digit];
+      return numericLottieContours(commands, coordinates);
+    });
+    for (const [timeZone, digits] of [['UTC', [1]], ['America/Los_Angeles', [3, 1]]]) {
+      const result = exportLottie(calendar, { date, timeZone, variant: 'outline', weight: 400, opsz: 24 });
+      expect(result.ok, timeZone).toBe(true);
+      // In Outline, the shell is filled and the day glyphs are stroked.
+      const contours = layers(result.animation)
+        .filter(layer => layer.shapes?.some(shape => shape.ty === 'st'))
+        .sort((left, right) => left.ks.p.k[0] - right.ks.p.k[0])
+        .map(layer => layer.shapes.filter(shape => shape.ty === 'sh').map(shape => shape.ks.k));
+      expect(contours, timeZone).toEqual(glyphContours(digits));
+    }
+  });
+
   it('never shares mutable path objects between keyframe records or exports', () => {
     const request = { transition: { from: { weight: 300 }, to: { weight: 600 } } };
     const first = exportLottie(time, request).animation, second = exportLottie(time, request).animation;

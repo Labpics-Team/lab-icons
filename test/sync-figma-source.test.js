@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,10 +16,13 @@ const repository = fileURLToPath(new URL('..', import.meta.url));
 const temporary = [];
 const sha = value => createHash('sha256').update(value).digest('hex');
 const write = (root, path, bytes) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), bytes); };
-afterEach(() => { for (const path of temporary.splice(0)) {
-  if (dirname(path) !== tmpdir() || !path.includes('lab-icons-sync-')) throw new Error('unexpected cleanup path');
-  rmSync(path, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
-} });
+afterEach(async () => {
+  for (const path of temporary.splice(0)) {
+    if (dirname(path) !== tmpdir() || !path.includes('lab-icons-sync-')) throw new Error('unexpected cleanup path');
+    await rm(path, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+  }
+// Removing the full snapshot and its build output can exceed the default hook limit on Windows CI.
+}, 60_000);
 function fixture({ sameVersion = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'lab-icons-sync-')); temporary.push(root);
   const captureRoot = join(root, 'capture');
