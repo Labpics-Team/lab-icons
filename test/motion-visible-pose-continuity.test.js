@@ -44,7 +44,7 @@ const paths = icon => icon.element.children.filter(element => element.tagName ==
 const opacity = (icon, part) => Number(paths(icon).find(path => path.getAttribute('data-part') === part).getAttribute('opacity'));
 const drawOffset = icon => Number(icon.element.children[0].children[0].children[0].getAttribute('stroke-dashoffset'));
 
-describe('semantic phase and visible intermediate poses', () => {
+describe('Icon motion preserves the visible pose on interruption', () => {
   it('continues optical geometry from its visible coordinates when interrupted', async () => {
     for (const variant of ['outline', 'filled']) {
       const icon = scene(time, { variant, weight: 300, opsz: 48 });

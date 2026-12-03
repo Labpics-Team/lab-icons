@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify ${{ matrix.os }} / Node ${{ matrix.node }}
+    name: Icons · Geometry and package compatibility (${{ matrix.os }}, Node ${{ matrix.node }})
     # Публичный код выполняется в стандартных изолированных GitHub-hosted runners.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -63,7 +63,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Один список обязательных проверок живёт в package.json#scripts.verify.
-      - name: Verify repository, geometry, package and tests
+      - name: Verify source, distribution, geometry, motion and documentation
         run: pnpm verify
 
       # Bite tests выполняются один раз на основной LTS: сначала доказывают
@@ -108,7 +108,7 @@ jobs:
   # Уязвимости зависимостей, ошибки конфигурации и секреты в дереве кандидата.
   # Исключение — только запись в .trivyignore.yaml; уязвимость с исправлением блокирует всегда.
   security:
-    name: Безопасность
+    name: Source · Dependency, configuration and secret safety
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -144,7 +144,7 @@ jobs:
   # Производственный пакет устанавливается в два чистых внешних consumer.
   # Этот job добавляет измерение к verify, не заменяя ни одну его проверку.
   benchmark:
-    name: Чистый consumer и browser benchmark
+    name: Distribution · Installed npm and catalog behavior
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -213,7 +213,7 @@ jobs:
           if-no-files-found: error
 
   native:
-    name: Compose — все платформы и установленный consumer
+    name: Distribution · Installed Compose package behavior
     runs-on: macos-latest
     timeout-minutes: 45
     steps:

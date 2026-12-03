@@ -34,7 +34,7 @@ volume/progress и slash/off. В этом срезе calendar имеет чет�
 и немедленный сброс draw при явном endpoint в Compose. Исправлена общая модель:
 цель связывается через semantic key; явный endpoint использует current/rest,
 а вызов без endpoint явно проигрывает новый или завершённый жест заново.
-Четыре быстрых теста `semantic-motion-phase.test.js`, четыре проверки Chrome
+Четыре быстрых теста `motion-visible-pose-continuity.test.js`, четыре проверки Chrome
 и native midframe-тесты проверяют именно эти различия. Адресный повтор:
 77 JS/TS-проверок и 6 native Motion-тестов прошли. Остановка только на конечной
 позе не обнаруживала эти ошибки; новый результат включает промежуточные кадры.
