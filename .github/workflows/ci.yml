@@ -272,7 +272,7 @@ jobs:
   # не оставляя защиту main привязанной к устаревающим именам job.
   required:
     name: CI
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     needs: [verify, security, benchmark, native]
     runs-on: ubuntu-latest
     timeout-minutes: 2
