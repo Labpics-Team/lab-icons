@@ -1,6 +1,6 @@
 {
  "version": 1,
- "measurement": "esbuild@0.28.1 bundle+minify+treeshake es2022 browser; fflate@0.8.3 gzipSync level=9 mtime=0",
+ "measurement": "esbuild@0.28.2 bundle+minify+treeshake es2022 browser; fflate@0.8.3 gzipSync level=9 mtime=0",
  "scenarios": {
   "gesture-history-prepared": {
    "entry": "import { prepareClockHands } from '@labpics/icons/gestures/history';\nconst result = prepareClockHands();\nconsole.log(result.ok ? result.prepared.sample(0.5) : result);\n",

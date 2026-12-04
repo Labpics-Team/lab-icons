@@ -16,7 +16,7 @@
 
 - `pnpm build:ir`, `pnpm exec tsc --noEmit` — пройдены.
 - 85 тестов в семи адресных JS/TS-файлах: optical-clock, negative-draw,
-  semantic-motion-phase, semantic-symbol, motion-execution, render-icon,
+  motion-visible-pose-continuity, semantic-symbol, motion-execution, render-icon,
   motion-public-types — пройдены.
 - `optical-clock.test.js`: 25 пар weight/opsz × четыре варианта. Независимые
   Paper boolean-операции не обнаружили разницы между объединением стрелок и

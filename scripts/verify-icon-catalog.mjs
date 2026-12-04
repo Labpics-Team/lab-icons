@@ -277,9 +277,33 @@ try {
   assert.equal(examples.length, 3);
   for (const [index, source] of examples.entries()) {
     const result = await build({ stdin: { contents: source, resolveDir: root }, bundle: true, format: 'esm', write: false, platform: 'browser' });
-    await page.addScriptTag({ type: 'module', content: result.outputFiles[0].text });
-    if (index < 2) assert.equal(await page.locator('#icon svg').count(), 1);
-    else assert.equal(await page.locator('#microphone svg').count(), 0, 'README must dispose its controller');
+    const mounted = await page.evaluate(async content => {
+      // Await module evaluation, not just insertion of a script tag.
+      const microphone = document.getElementById('microphone');
+      document.getElementById('icon').replaceChildren();
+      microphone.replaceChildren();
+      let sawSvg = false;
+      const recordMount = records => {
+        sawSvg ||= records.some(record => Array.from(record.addedNodes).some(node =>
+          node instanceof Element && (node.matches('svg') || node.querySelector('svg'))));
+      };
+      const observer = new MutationObserver(recordMount);
+      const url = URL.createObjectURL(new Blob([content], { type: 'text/javascript' }));
+      observer.observe(microphone, { childList: true, subtree: true });
+      try {
+        await import(url);
+        recordMount(observer.takeRecords());
+        return sawSvg;
+      } finally {
+        observer.disconnect();
+        URL.revokeObjectURL(url);
+      }
+    }, result.outputFiles[0].text);
+    if (index < 2) assert.equal(await page.locator('#icon svg').count(), 1, `README example ${index + 1} must render one SVG`);
+    else {
+      assert.ok(mounted, 'README must mount an SVG in #microphone');
+      assert.equal(await page.locator('#microphone svg').count(), 0, 'README must dispose its controller');
+    }
   }
   assert.deepEqual(errors, []); assert.deepEqual(failed, []);
   await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie/Kotlin downloads', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
