@@ -23,3 +23,8 @@ allowBuilds:
   # Единственный dependency lifecycle в lockfile: esbuild выбирает нативный
   # бинарник для текущей платформы; сетевых либо репозиторных side effects нет.
   esbuild: true
+
+# SVGO still requests css-what 7; 8.1 fixes its parser/serializer advisories.
+# Node >=22.14 supports the ESM release.
+overrides:
+  css-what: 8.1.0
