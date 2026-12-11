@@ -11,3 +11,9 @@ preview/
 # scratch-инструменты локальной верификации
 /_*
 /gallery.html
+
+# Local captures and benchmark output are regenerated when needed.
+benchmark-results/
+/docs/evidence/
+/docs/research/
+/native/compose/evidence/

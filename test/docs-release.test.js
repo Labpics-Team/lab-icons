@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 
 function releaseCommands() {
   const tokens = marked.lexer(readFileSync(new URL('../docs/build-release.md', import.meta.url), 'utf8'));
-  const start = tokens.findIndex(token => token.type === 'heading' && token.text === 'Релиз');
+  const start = tokens.findIndex(token => token.type === 'heading' && token.text === 'Выпустить');
   expect(start).toBeGreaterThanOrEqual(0);
   const end = tokens.findIndex((token, index) => index > start && token.type === 'heading' && token.depth <= 2);
   const blocks = tokens.slice(start + 1, end < 0 ? undefined : end)

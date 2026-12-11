@@ -26,12 +26,6 @@
         "svgo.config.cjs",
         "vitest.config.js"
       ]
-    },
-    {
-      "id": "research-evidence",
-      "prefixes": [
-        "epics/ds-icons/reports/cov-00"
-      ]
     }
   ],
   "rules": [

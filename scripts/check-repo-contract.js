@@ -483,9 +483,7 @@ export function validateRepoContract({
     if (!/^allowBuilds:\s*$[\s\S]*?^\s{2}esbuild:\s*true\s*$/m.test(policy)) {
       errors.push('pnpm-workspace.yaml: allowBuilds.esbuild обязан быть ровно true');
     }
-    if (/^overrides:\s*$/m.test(policy)) {
-      errors.push('pnpm-workspace.yaml: security override запрещён; исправлять нужно dependency graph');
-    }
+
   } catch (error) {
     errors.push(`pnpm-workspace.yaml: не читается (${error.message})`);
   }

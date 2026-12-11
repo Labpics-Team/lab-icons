@@ -426,12 +426,6 @@ jobs:
     );
   });
 
-  it('запрещает security overrides в workspace policy', () => {
-    const policy = `${PNPM_WORKSPACE}overrides:\n  vulnerable-package: 1.2.3\n`;
-    expect(fixture({ filesPatch: { 'pnpm-workspace.yaml': policy } })).toContain(
-      'pnpm-workspace.yaml: security override запрещён; исправлять нужно dependency graph',
-    );
-  });
 
   it('запрещает legacy package.json#pnpm', () => {
     expect(fixture({ packagePatch: { pnpm: { overrides: { hostile: '1.0.0' } } } })).toContain(

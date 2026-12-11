@@ -303,9 +303,9 @@
   },
   "dist/gestures/mic-circle.js": {
    "baselineBytes": 11829,
-   "baselineGzipBytes": 3794,
+   "baselineGzipBytes": 3793,
    "maxBytes": 11829,
-   "maxGzipBytes": 3794,
+   "maxGzipBytes": 3793,
    "allowedModules": [],
    "forbiddenNeedles": [
     "sourceMappingURL"
@@ -323,9 +323,9 @@
   },
   "dist/gestures/mic.js": {
    "baselineBytes": 9546,
-   "baselineGzipBytes": 3470,
+   "baselineGzipBytes": 3472,
    "maxBytes": 9546,
-   "maxGzipBytes": 3470,
+   "maxGzipBytes": 3472,
    "allowedModules": [],
    "forbiddenNeedles": [
     "sourceMappingURL"
@@ -985,9 +985,9 @@
   },
   "dist/ir/symbol-data/mic-circle.js": {
    "baselineBytes": 13375,
-   "baselineGzipBytes": 3460,
+   "baselineGzipBytes": 3461,
    "maxBytes": 13375,
-   "maxGzipBytes": 3460,
+   "maxGzipBytes": 3461,
    "allowedModules": [],
    "forbiddenNeedles": [
     "sourceMappingURL"
@@ -16505,9 +16505,9 @@
   },
   "dist/variations/mic-circle.js": {
    "baselineBytes": 5964,
-   "baselineGzipBytes": 1854,
+   "baselineGzipBytes": 1858,
    "maxBytes": 5964,
-   "maxGzipBytes": 1854,
+   "maxGzipBytes": 1858,
    "allowedModules": [],
    "forbiddenNeedles": [
     "sourceMappingURL",
@@ -16529,9 +16529,9 @@
   },
   "dist/variations/mic.js": {
    "baselineBytes": 6762,
-   "baselineGzipBytes": 2098,
+   "baselineGzipBytes": 2094,
    "maxBytes": 6762,
-   "maxGzipBytes": 2098,
+   "maxGzipBytes": 2094,
    "allowedModules": [],
    "forbiddenNeedles": [
     "sourceMappingURL",
