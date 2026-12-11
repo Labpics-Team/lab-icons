@@ -48,7 +48,7 @@ export function renderPackageReference(pkg, contract) {
     'Список ниже не включает автоматически добавляемые npm метаданные.',
     'Полный упакованный артефакт проверяет `pnpm check:package-artifact`.',
     '',
-    ...contract.files.map((file) => `- \`${file}\``),
+    'Точный список файлов хранится в [release/contract.json](../release/contract.json), поле `files`.',
     '',
     '## Транзитивные декларации типов',
     '',

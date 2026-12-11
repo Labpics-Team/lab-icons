@@ -219,8 +219,6 @@ Consumer также проверяет прерывание Motion, состоя
 отказ неизвестной или безымянной offset-зоне, дни 1/8/10/11/28/31 на девяти опорах,
 однократный tint, сохранение фона, порядок частей и чтение binary 1…4.
 110 независимых web-samples проверяют координаты, толщину и интервал цифр.
-Последний [протокол native calendar с изображением](evidence/calendar-20261117.md)
-содержит команды повторения и границы выполненной проверки.
 
 Основания: [Compose custom drawing](https://developer.android.com/develop/ui/compose/graphics/draw/overview),
 [Kotlin Base64](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.io.encoding/-base64/),

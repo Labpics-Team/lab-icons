@@ -130,10 +130,4 @@ Runtime хранит готовые fragments и одну оболочку, не
 
 Новый master проходит своё авторское и визуальное принятие. Самостоятельный
 Filled body с отрицательным знаком, похожий bbox или имя с `-circle` не доказывают
-общую оболочку. Источники и контрпримеры:
-[исследование enclosure replacement](research/enclosure-replacement-20261101.md).
-
-Source/contract проверки не подтверждают опубликованный пакет или browser
-interruption. Packed install/types/geometry проверяет штатный package gate;
-реальный executor, Observatory, pixel comparison и delivery требуют отдельных
-exact-artifact результатов.
+общую оболочку.

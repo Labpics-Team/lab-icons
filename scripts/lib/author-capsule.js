@@ -16,14 +16,14 @@ const { fraction, rational, add, sub, mul, div, max, receipt, directedNumber } =
   createAuthorExactArithmetic(() => refuse('VARIATION_UNREPRESENTABLE', 'Не представим конечный сертификат ширины.'));
 const zero = rational(0), one = rational(1), u = fraction(1n, 1n << 53n), eta = fraction(1n, 1n << 1075n);
 // Общая граница авторского стиля следует из просмотра, а не из clearance.
-// Область и контрпример: docs/research/capsule-optical-domain-20261102.md.
+// Область и контрпример: docs/prepared-body-width.md.
 const CAPSULE_SOURCE_STYLE = Object.freeze({
   id: 'lab-ui-v2.1-capsule-width', version: 1, minimum: .8,
   source: { fileKey: 'LuaiBd4anRi4DMZayKAnY2', version: '2416636003859748575' },
   evidence: {
     artifactCommit: '10a994686e34e4d1c6b03af0eeb879e6c55bd029',
     sha256: 'e00f9cc60fb56a6ac35e94fafc0b5cdc2f7d1c9fdf9b31ec67a8ca4b77b7b3d5',
-    reference: 'docs/research/capsule-optical-domain-20261102.md',
+    reference: 'docs/prepared-body-width.md',
     bodyWidths: [.8, .9, 1], sizes: [16, 24, 48], dpr: 1,
   },
 });
@@ -31,7 +31,7 @@ const CAPSULE_SOURCE_STYLE = Object.freeze({
 const NEGATIVE_CAPSULE_SOURCE_STYLE = Object.freeze({
   id: 'lab-ui-v2.1-negative-capsule-width', version: 1, minimum: .8,
   source: CAPSULE_SOURCE_STYLE.source,
-  evidence: { reference: 'docs/research/negative-capsule-optical-domain-20261102.md',
+  evidence: { reference: 'docs/prepared-body-width.md',
     sha256: '709df0aa064be9525a1dfd5a48d0f8145df5924a7963b859cc3f04c510b4aa0e',
     darkSha256: '21c957bc6be1f9e7a8d2eba7155a0a2a9657817eaff5c13c6b18d6c32b71d314',
     bodyWidths: [.8, .9, 1], sizes: [16, 24, 48], dpr: 1 },
