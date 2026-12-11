@@ -7,7 +7,4 @@ reviews:
     - '!symbols/optics/*.json'
     # Machine observations are evidence, not another implementation. Their
     # producing scripts, assertions and written conclusions remain in scope.
-    - '!docs/evidence/**/*.json'
-    - '!docs/evidence/**/*.jsonl'
-    - '!docs/research/**/*.json'
     - '!docs/package.md'

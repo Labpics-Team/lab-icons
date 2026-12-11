@@ -61,8 +61,3 @@ master hashes и stable part IDs. Оболочки play/pause буквально
 и находятся последними. У `stop-circle` та же оболочка расположена первой;
 текущий закон отвергает такую topology и сохраняет authored paint order.
 Координатных исключений и другого runtime для playback нет.
-
-[Исследование и saved-version evidence](research/playback-circle-20261101.md)
-фиксируют provenance и контрпримеры. Точность source checks не удостоверяет
-live unsaved Figma parity, полный optical verdict, installed tarball или
-браузерную непрерывность; эти проверки выполняются отдельно на точном артефакте.

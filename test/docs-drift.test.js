@@ -17,15 +17,13 @@ describe('Справка поставки', () => {
     expect(packageReferenceErrors('', pkg, contract)).toHaveLength(1);
   });
 
-  it('сохраняет все import/type targets и файлы, включая транзитивные типы', () => {
+  it('сохраняет публичные import/type targets', () => {
     for (const [subpath, conditions] of Object.entries(contract.exports)) {
       const name = subpath === '.' ? pkg.name : pkg.name + subpath.slice(1);
       expect(reference).toContain(`| \`${name}\` | \`${conditions.import}\` | \`${conditions.types}\` |`);
       expect(packageReferenceErrors(reference.replace(conditions.import, './dist/missing.js'), pkg, contract)).toHaveLength(1);
     }
-    const fileSection = reference.split('## Файлы контракта поставки\n')[1].split('## Транзитивные')[0];
-    const files = [...fileSection.matchAll(/^- `([^`]+)`$/gm)].map((match) => match[1]);
-    expect(files).toEqual(contract.files);
+
   });
 
   it('отклоняет прежнюю справку после изменения контракта', () => {

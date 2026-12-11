@@ -173,16 +173,16 @@
   "varied-microphone": {
    "entry": "import { glyph } from '@labpics/icons/variations/mic';\nconsole.log(glyph({ variation: { bodyWidth: 0.9 } }));\n",
    "baselineBytes": 26967,
-   "baselineGzipBytes": 8745,
+   "baselineGzipBytes": 8742,
    "maxBytes": 27620,
-   "maxGzipBytes": 8783
+   "maxGzipBytes": 8742
   },
   "varied-microphone-circle": {
    "entry": "import { glyph } from '@labpics/icons/variations/mic-circle';\nconsole.log(glyph({ variant: 'filled', variation: { bodyWidth: 0.8 } }));\n",
    "baselineBytes": 24067,
-   "baselineGzipBytes": 9159,
+   "baselineGzipBytes": 9154,
    "maxBytes": 24720,
-   "maxGzipBytes": 9192
+   "maxGzipBytes": 9154
   },
   "microphone-state-outline": {
    "entry": "import { renderStateSvg, compileStateEffect } from '@labpics/icons/states/microphone';\nconsole.log(renderStateSvg('muted'), compileStateEffect('unmuted', { duration: 180 }));\n",
@@ -278,23 +278,23 @@
   "gesture-mic-width-capabilities": {
    "entry": "import { motionCapabilities } from '@labpics/icons/gestures/mic';\nconsole.log(motionCapabilities());\n",
    "baselineBytes": 4580,
-   "baselineGzipBytes": 2039,
+   "baselineGzipBytes": 2037,
    "maxBytes": 4580,
-   "maxGzipBytes": 2039
+   "maxGzipBytes": 2037
   },
   "gesture-mic-circle-width": {
    "entry": "import { prepareBodyWidth } from '@labpics/icons/gestures/mic-circle';\nconst result = prepareBodyWidth('filled');\nconsole.log(result.ok && result.prepared.sample(0.9));\n",
    "baselineBytes": 13035,
-   "baselineGzipBytes": 4668,
+   "baselineGzipBytes": 4667,
    "maxBytes": 13035,
-   "maxGzipBytes": 4668
+   "maxGzipBytes": 4667
   },
   "gesture-mic-circle-width-capabilities": {
    "entry": "import { motionCapabilities } from '@labpics/icons/gestures/mic-circle';\nconsole.log(motionCapabilities());\n",
    "baselineBytes": 4591,
-   "baselineGzipBytes": 2134,
+   "baselineGzipBytes": 2133,
    "maxBytes": 4591,
-   "maxGzipBytes": 2134
+   "maxGzipBytes": 2133
   },
   "one-family-static": {
    "entry": "import { outline } from \"@labpics/icons/symbols/plus-circle\"; console.log(outline);\n",
