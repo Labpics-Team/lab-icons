@@ -57,7 +57,6 @@ pnpm add @labpics/icons
 
 ## Файлы контракта поставки
 
-Список ниже не включает автоматически добавляемые npm метаданные.
 Полный упакованный артефакт проверяет `pnpm check:package-artifact`.
 
 Точный список файлов хранится в [release/contract.json](../release/contract.json), поле `files`.
