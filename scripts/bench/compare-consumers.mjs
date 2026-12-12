@@ -11,7 +11,7 @@ import { performance } from 'node:perf_hooks';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { localTarballSpecifier, pnpmInvocation } from '../check-package-artifact.js';
-import { assertRemoteBenchmark, summarize } from './measurement.js';
+import { assertRemoteBenchmark, repetitions, summarize } from './measurement.js';
 import { analyzeConsumerReport } from './report-analysis.js';
 import { observeAuthorGlyph, validateAuthorObservation, validateAuthorStaticObservation, validateRetainedPair } from './author-oracle.js';
 import { verifyExplorer } from './verify-explorer.mjs';
@@ -226,7 +226,7 @@ const temp = mkdtempSync(join(tmpdir(), 'lab-icons-benchmark-'));
 let browser, server, report;
 try {
   const revision = command('git', ['rev-parse', 'HEAD'], ROOT).trim();
-  report = { version: 2, baseline: BASELINE, candidate: revision, timestamp: new Date().toISOString(), environment: { node: process.version, v8: process.versions.v8, platform: platform(), osRelease: release(), hostname: hostname(), cpus: cpus().map(cpu => ({ model: cpu.model, speed: cpu.speed })), totalmem: totalmem(), freemem: freemem(), runnerEnvironment: process.env.BENCHMARK_RUNNER_ENVIRONMENT, githubRunId: process.env.GITHUB_RUN_ID, githubRunAttempt: process.env.GITHUB_RUN_ATTEMPT }, protocol: { serverRepetitions: 7, browserRepetitions: 3, counts: COUNTS, cpuSlowdowns: [1, 4], comparison: 'baseline/candidate чередуются; каждый server sample — новый Node process; каждый browser sample — новый context', lanes: { 'retained-identical-output': 'full IR: тот же SVG, без снятия equality oracle', 'current-author': 'root static и sliced current master против recorded baseline: geometry/representation confound; не same-geometry speedup' }, caveats: ['4× CDP slowdown — синтетическое замедление, не физическое constrained hardware', '10000 mounted symbols включают offscreen DOM; viewport 1280×800', 'rAF интервал — frame opportunity, не GPU presentation time', 'peak heap не заявляется: CDP и Node сохраняют точечные наблюдения', '7/3 повторов характеризуют среднее и разброс, не редкие хвосты', 'pack/install и bundler compile — одиночные наблюдения, не latency distribution', 'server измеряет создание SVG, browser измеряет DOM/layout', 'motion принадлежит recorded full IR, не текущим source-only Figma masters', 'current-author lane меняет author geometry и representation: причинный same-geometry speedup не заявляется'] }, packages: [], cases: [], motion: [] };
+  report = { version: 2, baseline: BASELINE, candidate: revision, timestamp: new Date().toISOString(), environment: { node: process.version, v8: process.versions.v8, platform: platform(), osRelease: release(), hostname: hostname(), cpus: cpus().map(cpu => ({ model: cpu.model, speed: cpu.speed })), totalmem: totalmem(), freemem: freemem(), runnerEnvironment: process.env.BENCHMARK_RUNNER_ENVIRONMENT, githubRunId: process.env.GITHUB_RUN_ID, githubRunAttempt: process.env.GITHUB_RUN_ATTEMPT }, protocol: { ...repetitions(process.env.GITHUB_EVENT_NAME), counts: COUNTS, cpuSlowdowns: [1, 4], comparison: 'baseline/candidate чередуются; каждый server sample — новый Node process; каждый browser sample — новый context', lanes: { 'retained-identical-output': 'full IR: тот же SVG, без снятия equality oracle', 'current-author': 'root static и sliced current master против recorded baseline: geometry/representation confound; не same-geometry speedup' }, caveats: ['4× CDP slowdown — синтетическое замедление, не физическое constrained hardware', '10000 mounted symbols включают offscreen DOM; viewport 1280×800', 'rAF интервал — frame opportunity, не GPU presentation time', 'peak heap не заявляется: CDP и Node сохраняют точечные наблюдения', 'статистика доступна только при повторных измерениях', 'pack/install и bundler compile — одиночные наблюдения, не latency distribution', 'server измеряет создание SVG, browser измеряет DOM/layout', 'motion принадлежит recorded full IR, не текущим source-only Figma masters', 'current-author lane меняет author geometry и representation: причинный same-geometry speedup не заявляется'] }, packages: [], cases: [], motion: [] };
   writeFileSync(join(output, 'consumer-comparison.json'), JSON.stringify(report, null, 2));
   const prepared = [prepare(temp, 'baseline', BASELINE), prepare(temp, 'candidate', revision)];
   report.packages = prepared.map(({ source, consumer, packageRoot, tarball, ...facts }) => facts);
@@ -251,7 +251,7 @@ try {
     browserIsolation: 'each sample launches and closes an independent Chromium process/profile; fresh context/document; HTTP cache disabled; OS cache shared',
     browserLaunch: 'outside the import-to-useful-render timer', serverRepetitions: report.protocol.serverRepetitions,
     browserRepetitions: report.protocol.browserRepetitions, counts: COUNTS, cpuSlowdowns: [1, 4],
-    inference: 'descriptive raw observations/mean/spread only; no p95 confidence, BENCH-01 PASS or historical speedup',
+    inference: 'raw observations, descriptive statistics only for repeated samples; no p95 confidence, BENCH-01 PASS or historical speedup',
     falsifier: 'if actual retained graph does not contain all verified glyph modules versus one, loading attribution remains INCOMPLETE',
     sources: ['https://v8.dev/blog/code-caching-for-devs', 'https://kar.kent.ac.uk/33611/45/p63-kaliber.pdf',
       'https://raw.githubusercontent.com/evanw/esbuild/v0.28.1/lib/shared/types.ts', 'https://www.itl.nist.gov/div898/handbook/pri/section3/pri33.htm'] };
@@ -281,7 +281,7 @@ try {
       const observations = { baseline: [], candidate: [] };
       const serverRows = labels.map(label => ({ label, count, observations: observations[label] }));
       result.server.push(...serverRows);
-      for (let repeat = 0; repeat < 7; repeat++) {
+      for (let repeat = 0; repeat < report.protocol.serverRepetitions; repeat++) {
         for (const packageCase of repeat % 2 ? [...selected].reverse() : selected) {
           const sliced = testCase.kind !== 'static' && testCase.lane === 'current-author' && packageCase.label === 'candidate';
           const request = { ...testCase, count, sliced, inspectAuthor: sliced, modulePath: join(packageCase.packageRoot, testCase.kind === 'static' ? 'dist/index.js' : sliced ? `dist/symbols/${testCase.icon}.js` : 'dist/ir/index.js') };
@@ -342,7 +342,7 @@ try {
     for (const slowdown of [1, 4]) {
       const observations = { imported: [], literal: [] };
       pair.browser.push(...['imported', 'literal'].map(label => ({ label, count: 1, slowdown, observations: observations[label] })));
-      for (let repeat = 0; repeat < 3; repeat++) for (const label of repeat % 2 ? ['literal', 'imported'] : ['imported', 'literal']) {
+      for (let repeat = 0; repeat < report.protocol.browserRepetitions; repeat++) for (const label of repeat % 2 ? ['literal', 'imported'] : ['imported', 'literal']) {
         const bundle = pair.bundles.find(bundle => bundle.label === label);
         const observation = await browserMeasurement(browser, origin, basename(bundle.file), 1, slowdown);
         validateRetainedPair({ svgSha256: pair.svgSha256, completedBytes: pair.completedBytes, completed: 1 }, observation);
@@ -357,7 +357,7 @@ try {
       const observations = { baseline: [], candidate: [] };
       const browserRows = labels.map(label => ({ label, count, slowdown, observations: observations[label] }));
       result.browser.push(...browserRows);
-      for (let repeat = 0; repeat < 3; repeat++) for (const label of repeat % 2 ? [...labels].reverse() : labels) {
+      for (let repeat = 0; repeat < report.protocol.browserRepetitions; repeat++) for (const label of repeat % 2 ? [...labels].reverse() : labels) {
         const observation = await browserMeasurement(browser, origin, `${label}-${result.id}.js`, count, slowdown);
         observations[label].push(observation);
         const serverReference = result.server.find(row => row.label === label && row.count === count)?.observations[0];
@@ -374,7 +374,7 @@ try {
     const observations = [];
     const motionRow = { executor, slowdown, count, source: 'recorded @labpics/icons/ir time', authorParity: false, observations };
     report.motion.push(motionRow);
-    for (let repeat = 0; repeat < 3; repeat++) observations.push(await browserMeasurement(browser, origin, 'candidate-motion.js', count, slowdown, executor));
+    for (let repeat = 0; repeat < report.protocol.browserRepetitions; repeat++) observations.push(await browserMeasurement(browser, origin, 'candidate-motion.js', count, slowdown, executor));
     motionRow.summary = aggregate(observations, ['startMs', 'interruptMs', 'interruptArrivalDelayMs', 'cleanupMs']);
     writeFileSync(join(output, 'consumer-comparison.json'), JSON.stringify(report, null, 2));
   }

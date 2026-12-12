@@ -7,6 +7,15 @@ const pair = variant => ({ icon: 'accessibility', variant, artifact: 'a'.repeat(
   bundles: [bundle('literal', 100), bundle('imported', 100)], browser: [...rows('literal'), ...rows('imported')] });
 
 describe('наблюдения не подменяют BENCH qualification', () => {
+  it('одного запуска достаточно для контроля размера, но недостаточно для оценки скорости', () => {
+    const source = pair('outline');
+    for (const row of source.browser) row.observations = row.observations.slice(0, 1);
+    const result = analyzeConsumerReport({ staticPairs: [source] });
+    expect(result.staticPairs[0].byteOverhead.verdict).toBe('PASS');
+    expect(result.staticPairs[0].conditionalColdRatio.every(row => row.verdict === 'INCOMPLETE')).toBe(true);
+    source.bundles[1] = bundle('imported', 106);
+    expect(analyzeConsumerReport({ staticPairs: [source] }).benchmarkVerdict).toBe('FAIL');
+  });
   it('matched static bytes могут пройти, но три cold repeats не закрывают fullBENCH', () => {
     const result = analyzeConsumerReport({ staticPairs: [pair('outline'), pair('filled')], cases: [] });
     expect(result.benchmarkVerdict).toBe('INCOMPLETE');

@@ -141,76 +141,8 @@ jobs:
           printf 'disable-allow-rules:\n  - tests\n  - examples\n  - markdown\n' > "$dir/secret.yaml"
           scan --scanners secret --secret-config "$dir/secret.yaml" "${accepted[@]}"
 
-  # Производственный пакет устанавливается в два чистых внешних consumer.
-  # Этот job добавляет измерение к verify, не заменяя ни одну его проверку.
   benchmark:
-    name: Distribution · Installed npm and catalog behavior
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 11.13.1
-          dest: ${{ runner.temp }}/setup-pnpm
-
-      - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          package-manager-cache: false
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Повтор выпуска и целостность проверенного npm tarball
-        run: node --test scripts/resolve-release-source.test.mjs scripts/publish-release-assets.test.mjs scripts/publish-npm.test.mjs
-
-      - name: Chromium для удалённого browser consumer
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Сравнение exact SHA с исходным baseline
-        env:
-          BENCHMARK_RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: node scripts/bench/compare-consumers.mjs benchmark-results
-
-      - name: Каталог — реальное копирование, движение, экспорт и мобильная навигация
-        run: pnpm build && pnpm catalog:build && pnpm catalog:check
-
-      - name: Каталог для публикации
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lab-icons-catalog-${{ github.sha }}
-          path: preview/catalog/
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Проверенный npm tarball для публикации
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lab-icons-npm-${{ github.sha }}
-          path: benchmark-results/package/
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Сырые наблюдения и состав artifacts
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lab-icons-consumer-${{ github.sha }}
-          path: |
-            benchmark-results/
-            !benchmark-results/package/**
-          retention-days: 1
-          if-no-files-found: error
+    uses: ./.github/workflows/consumers.yml
 
   native:
     name: Distribution · Installed Compose package behavior
