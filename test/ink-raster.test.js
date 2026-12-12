@@ -17,6 +17,21 @@ const topology = (content, options = {}) =>
   topologyOfSvg(content, { width: 24, height: 24, step: 0.25, ...options });
 
 describe('path-aware ink raster', () => {
+  it('clips off-canvas spans and counts vertices on a scanline once', () => {
+    const entries = [
+      { d: 'M-2 .5H1.5L3.5 2.5L1.5 4.5H-2Z' },
+      { d: 'M-7 .5H-5V4.5H-7Z' },
+    ];
+    const { mask } = rasterizePathEntries(entries, { width: 4, height: 5, step: 1 });
+    expect([...mask]).toEqual([
+      1, 0, 0, 0,
+      1, 1, 0, 0,
+      1, 1, 1, 0,
+      1, 1, 0, 0,
+      0, 0, 0, 0,
+    ]);
+  });
+
   it('computes mask-subtract as union(base) minus union(subtractors), independent of entry order', () => {
     const base = { d: 'M2 2H22V22H2Z', fillRule: 'nonzero', operation: 'union' };
     const subtractA = { d: 'M5 5H14V14H5Z', fillRule: 'nonzero', operation: 'subtract' };

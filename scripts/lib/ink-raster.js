@@ -29,20 +29,38 @@ function assertRasterOptions({ width, height, step, phaseX, phaseY }) {
   }
 }
 
-/** Пересечения горизонтальной scanline со всеми суб-путями одного SVG path. */
-function crossingsAt(polys, y) {
-  const crossings = [];
+// Строки идут в порядке возрастания y. Полуоткрытый интервал [minY, maxY)
+// назначает общую вершину соседних рёбер одной стороне пересечения.
+function scanEdges(polys) {
+  const edges = [];
   for (const poly of polys) {
     for (let i = 0; i < poly.length; i++) {
       const a = poly[i];
       const b = poly[(i + 1) % poly.length];
-      if (!a || !b || a[1] === b[1]) continue;
-      // Полуоткрытое правило по y не считает вершину дважды.
-      if (!((a[1] <= y && b[1] > y) || (b[1] <= y && a[1] > y))) continue;
-      const x = a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
-      crossings.push({ x, winding: b[1] > a[1] ? 1 : -1 });
+      if (!a || !b) continue;
+      const minY = Math.min(a[1], b[1]);
+      const maxY = Math.max(a[1], b[1]);
+      if (minY < maxY) edges.push({ a, b, minY, maxY });
     }
   }
+  return edges.sort((left, right) => left.minY - right.minY);
+}
+
+function crossingsAt(scan, y) {
+  const { edges, active } = scan;
+  while (scan.next < edges.length && edges[scan.next].minY <= y) {
+    active.push(edges[scan.next++]);
+  }
+  const crossings = [];
+  let count = 0;
+  for (const edge of active) {
+    if (edge.maxY <= y) continue;
+    active[count++] = edge;
+    const { a, b } = edge;
+    const x = a[0] + ((y - a[1]) / (b[1] - a[1])) * (b[0] - a[0]);
+    crossings.push({ x, winding: b[1] > a[1] ? 1 : -1 });
+  }
+  active.length = count;
   crossings.sort((a, b) => a.x - b.x);
   return crossings;
 }
@@ -63,8 +81,8 @@ function crossingGroups(crossings) {
 }
 
 /** Интервалы чернил одного path на строке y под его собственным fill-rule. */
-function inkIntervals(polys, y, fillRule) {
-  const groups = crossingGroups(crossingsAt(polys, y));
+function inkIntervals(scan, y, fillRule) {
+  const groups = crossingGroups(crossingsAt(scan, y));
   if (groups.length < 2) return [];
 
   const intervals = [];
@@ -80,13 +98,13 @@ function inkIntervals(polys, y, fillRule) {
   return intervals;
 }
 
-function paintIntervals(mask, row, cols, step, phaseX, intervals) {
+function paintIntervals(mask, row, cols, step, phaseX, intervals, value) {
   for (const [startX, endX] of intervals) {
     // Центры ровно на границе не считаем чернилами: boundary не имеет площади,
     // а четыре фазы ниже выявляют зависимость результата от квантования.
     const first = Math.max(0, Math.ceil(startX / step - phaseX + EPS));
     const afterLast = Math.min(cols, Math.ceil(endX / step - phaseX - EPS));
-    for (let col = first; col < afterLast; col++) mask[row * cols + col] = 1;
+    if (first < afterLast) mask.fill(value, row * cols + first, row * cols + afterLast);
   }
 }
 
@@ -114,7 +132,7 @@ function samplePathEntries(entries, stepsPerSeg) {
     return {
       fillRule,
       operation: entry.operation === 'subtract' ? 'subtract' : 'union',
-      polys: samplePolylines(entry.d, stepsPerSeg).filter((poly) => poly.length > 2),
+      edges: scanEdges(samplePolylines(entry.d, stepsPerSeg).filter((poly) => poly.length > 2)),
     };
   });
 }
@@ -143,26 +161,17 @@ function rasterizeWithSampler(
   const rows = Math.ceil(height / step);
   const mask = new Uint8Array(cols * rows);
   const sampled = sample(entries, stepsPerSeg);
-
-  const unionRow = new Uint8Array(cols);
-  const subtractRow = new Uint8Array(cols);
-  for (let row = 0; row < rows; row++) {
-    const y = (row + phaseY) * step;
-    if (y < 0 || y >= height) continue;
-
-    // Boolean composition is evaluated as sets, not as painter's order:
-    // union(all positive paths) − union(all subtractors).  Keeping the two
-    // accumulators separate makes the result commutative and prevents a
-    // later positive path from accidentally repainting a knockout.
-    unionRow.fill(0);
-    subtractRow.fill(0);
+  // union(все положительные пути) − union(все вычитаемые), при любом порядке входа.
+  for (const operation of ['union', 'subtract']) {
+    const value = operation === 'union' ? 1 : 0;
     for (const path of sampled) {
-      const target = path.operation === 'subtract' ? subtractRow : unionRow;
-      paintIntervals(target, 0, cols, step, phaseX, inkIntervals(path.polys, y, path.fillRule));
-    }
-    const offset = row * cols;
-    for (let col = 0; col < cols; col++) {
-      mask[offset + col] = unionRow[col] && !subtractRow[col] ? 1 : 0;
+      if (path.operation !== operation) continue;
+      const scan = { edges: path.edges, active: [], next: 0 };
+      for (let row = 0; row < rows; row++) {
+        const y = (row + phaseY) * step;
+        if (y >= height) break;
+        paintIntervals(mask, row, cols, step, phaseX, inkIntervals(scan, y, path.fillRule), value);
+      }
     }
   }
 
