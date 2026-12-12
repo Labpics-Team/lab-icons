@@ -118,7 +118,7 @@ const stubs = {
 
 function runSecurityStep({ findings = [], accepted, candidate = {}, env = {}, crash = 0, realChecksum = false }) {
   const step = parse(sources().get('ci.yml')).jobs.security.steps
-    .find((entry) => entry.name === 'Проверка зависимостей, конфигурации и секретов');
+    .find((entry) => entry.name === 'Scan dependencies, configuration and secrets');
   const root = mkdtempSync(join(tmpdir(), 'lab-icons-security-'));
   try {
     const [bin, tree, temp] = ['bin', 'tree', 'temp'].map((name) => join(root, name));
@@ -151,7 +151,7 @@ function runSecurityStep({ findings = [], accepted, candidate = {}, env = {}, cr
 }
 const biteSpecs = [
   {
-    name: 'Parity guard bites on extra icon',
+    name: 'Reject icons missing from the reference set',
     command: 'pnpm check:parity',
     mutation: 'cp svg/Filled/accessibility_filled.svg svg/Filled/_EXTRA_TEST_filled.svg',
     capture: 'parity_output="$(pnpm check:parity 2>&1)"',
@@ -159,7 +159,7 @@ const biteSpecs = [
     witness: 'grep -F -- \'_EXTRA_TEST\' <<<"$parity_output"',
   },
   {
-    name: 'Colour guard bites on hardcoded hex',
+    name: 'Reject hardcoded icon colors',
     command: 'pnpm check:colors',
     mutation: '> dist/svg/Filled/_colour_test.svg',
     capture: 'colour_output="$(pnpm check:colors 2>&1)"',
@@ -227,16 +227,16 @@ function assertNativeGraph(files) {
   }
   // Свежий checkout без установки зависимостей и без сохранённого токена.
   expect(workflow.jobs.security).toEqual({
-    name: 'Source · Dependency, configuration and secret safety',
+    name: 'Dependency and source security',
     'runs-on': 'ubuntu-latest',
     'timeout-minutes': 15,
     steps: [
       {
-        name: 'Получение исходников',
+        name: 'Checkout',
         uses: verify.steps.find((step) => step.name === 'Checkout').uses,
         with: { 'persist-credentials': false },
       },
-      { name: 'Проверка зависимостей, конфигурации и секретов', run: securityCommand },
+      { name: 'Scan dependencies, configuration and secrets', run: securityCommand },
     ],
   });
   expect(workflow.jobs.benchmark).toEqual({ uses: './.github/workflows/consumers.yml' });
@@ -253,7 +253,7 @@ function assertNativeGraph(files) {
   expect(gate.defaults).toBeUndefined();
   expect(gate.steps).toHaveLength(1);
   expect(gate.steps[0]).toEqual({
-    name: 'Проверка итогов матрицы и безопасности',
+    name: 'Require all icon checks to pass',
     env: {
       MATRIX_RESULT: '${{ needs.verify.result }}',
       SECURITY_RESULT: '${{ needs.security.result }}',

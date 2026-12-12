@@ -1,7 +1,7 @@
 # Проверка установленного пакета
 
 [CI](../../.github/workflows/ci.yml) проверяет каждый сценарий один раз.
-Для повторных измерений откройте Actions → [Icons · Installed package measurements](../../.github/workflows/consumers.yml)
+Для повторных измерений откройте Actions → [Icon package benchmarks](../../.github/workflows/consumers.yml)
 и выберите Run workflow. Тот же сценарий выполнит семь измерений в Node и три
 в Chromium с чередованием сравниваемых версий.
 

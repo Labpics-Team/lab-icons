@@ -1,4 +1,4 @@
-name: Icons · Installed package measurements
+name: Icon package benchmarks
 
 on:
   workflow_call:
@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   benchmark:
-    name: Distribution · Installed npm and catalog behavior
+    name: Installed npm package and icon catalog
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -21,13 +21,13 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup pnpm
+      - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.13.1
           dest: ${{ runner.temp }}/setup-pnpm
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
@@ -36,21 +36,21 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Повтор выпуска и целостность проверенного npm tarball
+      - name: Check release retries and npm archive integrity
         run: node --test scripts/resolve-release-source.test.mjs scripts/publish-release-assets.test.mjs scripts/publish-npm.test.mjs
 
-      - name: Chromium для удалённого browser consumer
+      - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
-      - name: Проверить установленный пакет и ограничения размера
+      - name: Check the installed package and its size limits
         env:
           BENCHMARK_RUNNER_ENVIRONMENT: ${{ runner.environment }}
         run: node scripts/bench/compare-consumers.mjs benchmark-results
 
-      - name: Каталог — реальное копирование, движение, экспорт и мобильная навигация
+      - name: Test copying, animation, export and mobile navigation
         run: pnpm build && pnpm catalog:build && pnpm catalog:check
 
-      - name: Каталог для публикации
+      - name: Upload the icon catalog
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lab-icons-catalog-${{ github.sha }}
@@ -58,7 +58,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - name: Проверенный npm tarball для публикации
+      - name: Upload the verified npm archive
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lab-icons-npm-${{ github.sha }}
@@ -66,7 +66,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - name: Сырые наблюдения и состав artifacts
+      - name: Upload benchmark data and artifact details
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
