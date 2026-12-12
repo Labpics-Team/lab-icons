@@ -26,7 +26,6 @@ const EXACT_PNPM = /^pnpm@(\d+\.\d+\.\d+)$/;
 const PINNED_ACTION_REF = /^[0-9a-f]{40}$/;
 const CANONICAL_ENGINES = Object.freeze({ node: '>=22.14.0', pnpm: '>=11.13.1' });
 export const PUBLIC_VERIFY_RUNNER = '\${{ matrix.os }}';
-export const PUBLIC_BENCHMARK_RUNNER = 'ubuntu-latest';
 const PNPM_POLICY = Object.freeze({
   blockExoticSubdeps: 'true',
   engineStrict: 'true',
@@ -250,7 +249,8 @@ function pnpmJobErrors({ relativePath, job, expectedPnpmVersion }) {
   }
 
   // Измерение внешнего consumer не определяет список verify и обязано войти в CI.
-  const additionalConsumer = relativePath === '.github/workflows/ci.yml' && ['benchmark', 'native'].includes(job.id);
+  const additionalConsumer = relativePath === '.github/workflows/consumers.yml' ||
+    relativePath === '.github/workflows/ci.yml' && job.id === 'native';
   if (!additionalConsumer && !hasCanonicalVerify(job.text)) {
     errors.push(`${prefix}: полный гейт должен запускаться канонической командой «pnpm verify»`);
   }
@@ -280,36 +280,6 @@ export function selfHostedWorkflowErrors(relativePath, text) {
   return [`${relativePath}: persistent self-hosted runner запрещён для repository code`];
 }
 
-/** Добавочный performance job не может стать заменой проверки или необязательным PASS. */
-export function benchmarkWorkflowErrors(text) {
-  const jobs = workflowJobBlocks(text);
-  const benchmark = jobs.find(job => job.id === 'benchmark');
-  if (!benchmark) return [];
-  const errors = [];
-  const required = jobs.find(job => job.id === 'required');
-  const dependencies = required?.text.match(/^\s*needs:\s*\[([^\]]+)\]/m)?.[1].split(',').map(value => value.trim()) ?? [];
-  if (!['verify', 'security', 'benchmark'].every(id => dependencies.includes(id)) ||
-      !required?.text.includes("BENCHMARK_RESULT: ${{ needs.benchmark.result }}") ||
-      !required?.text.includes("\"$BENCHMARK_RESULT\" == 'success'")) {
-    errors.push('.github/workflows/ci.yml: consumer benchmark обязан блокировать стабильный CI context');
-  }
-  const native = jobs.find(job => job.id === 'native');
-  if (native && (!dependencies.includes('native') ||
-      !required?.text.includes("NATIVE_RESULT: ${{ needs.native.result }}") ||
-      !required?.text.includes("\"$NATIVE_RESULT\" == 'success'"))) {
-    errors.push('.github/workflows/ci.yml: native consumer обязан входить в стабильный CI context');
-  }
-  if (!/^\s*(?:-\s+)?run: node scripts\/bench\/compare-consumers\.mjs benchmark-results\s*$/m.test(benchmark.text) ||
-      !/^\s*(?:-\s+)?run: pnpm exec playwright install --with-deps chromium\s*$/m.test(benchmark.text) ||
-      !/^\s*BENCHMARK_RUNNER_ENVIRONMENT: \$\{\{ runner\.environment \}\}\s*$/m.test(benchmark.text)) {
-    errors.push('.github/workflows/ci.yml: benchmark обязан измерять clean packed consumer и настоящий Chromium на runner');
-  }
-  if (/continue-on-error:\s*true|--update\b/.test(benchmark.text)) {
-    errors.push('.github/workflows/ci.yml: benchmark запрещено маскировать или автоматически менять size baseline');
-  }
-  return errors;
-}
-
 function workflowErrors({ relativePath, text, expectedPnpmVersion }) {
   const errors = [];
   const jobs = workflowJobBlocks(text);
@@ -318,7 +288,6 @@ function workflowErrors({ relativePath, text, expectedPnpmVersion }) {
   }
 
   errors.push(...selfHostedWorkflowErrors(relativePath, text));
-  if (relativePath === '.github/workflows/ci.yml') errors.push(...benchmarkWorkflowErrors(text));
   for (const match of text.matchAll(/^\s*(?:-\s+)?uses:\s*([^\s#]+)@([^\s#]+)/gm)) {
     const [, action, ref] = match;
     if (!action.startsWith('./') && !PINNED_ACTION_REF.test(ref)) {
@@ -535,7 +504,7 @@ export function validateRepoContract({
   }
 
   const expectedPnpmVersion = packageManagerMatch?.[1] ?? null;
-  for (const relativePath of ['.github/workflows/ci.yml', '.github/workflows/release-dist.yml']) {
+  for (const relativePath of ['.github/workflows/ci.yml', '.github/workflows/consumers.yml', '.github/workflows/release-dist.yml']) {
     let text;
     try {
       text = readText(relativePath);

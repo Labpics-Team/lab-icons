@@ -239,9 +239,7 @@ function assertNativeGraph(files) {
       { name: 'Проверка зависимостей, конфигурации и секретов', run: securityCommand },
     ],
   });
-  expect(workflow.jobs.benchmark['runs-on']).toBe('ubuntu-latest');
-  expect(workflow.jobs.benchmark.if).toBeUndefined();
-  expect(workflow.jobs.benchmark['continue-on-error']).toBeUndefined();
+  expect(workflow.jobs.benchmark).toEqual({ uses: './.github/workflows/consumers.yml' });
   expect(workflow.jobs.native['runs-on']).toBe('macos-latest');
   expect(workflow.jobs.native.if).toBeUndefined();
   expect(workflow.jobs.native['continue-on-error']).toBeUndefined();
@@ -268,6 +266,20 @@ function assertNativeGraph(files) {
 }
 
 describe('нативный итог CI', () => {
+  it('пакет в CI и повторные измерения запускают один и тот же Chromium-сценарий', () => {
+    const workflow = parse(sources().get('consumers.yml'));
+    expect(workflow.on).toEqual({ workflow_call: null, workflow_dispatch: null });
+    expect(workflow.permissions).toEqual({ contents: 'read' });
+    const job = workflow.jobs.benchmark;
+    expect(job['runs-on']).toBe('ubuntu-latest');
+    expect(job.if).toBeUndefined();
+    expect(job['continue-on-error']).toBeUndefined();
+    const commands = job.steps.filter(step => !step.if && !step['continue-on-error']);
+    expect(commands.map(step => step.run)).toContain('pnpm exec playwright install --with-deps chromium');
+    const compare = commands.find(step => step.run === 'node scripts/bench/compare-consumers.mjs benchmark-results');
+    expect(compare.env.BENCHMARK_RUNNER_ENVIRONMENT).toBe('${{ runner.environment }}');
+  });
+
   it('покрывает каждую платформу единственным required check', () => {
     assertNativeGraph(sources());
   });

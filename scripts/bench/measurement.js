@@ -1,8 +1,15 @@
+export function repetitions(event) {
+  return event === 'workflow_dispatch'
+    ? { serverRepetitions: 7, browserRepetitions: 3 }
+    : { serverRepetitions: 1, browserRepetitions: 1 };
+}
+
 /** Простые статистики сохраняют сырые повторы и область измерения. */
 export function summarize(values) {
-  if (!Array.isArray(values) || values.length < 2 || values.some((value) => !Number.isFinite(value) || value < 0)) {
-    throw new TypeError('benchmark: нужны хотя бы два конечных неотрицательных наблюдения');
+  if (!Array.isArray(values) || values.length === 0 || values.some((value) => !Number.isFinite(value) || value < 0)) {
+    throw new TypeError('benchmark: нужны конечные неотрицательные наблюдения');
   }
+  if (values.length === 1) return { count: 1, raw: values };
   const sorted = [...values].sort((left, right) => left - right);
   const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
   const variance = values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / (values.length - 1);

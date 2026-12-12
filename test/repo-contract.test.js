@@ -8,9 +8,7 @@ import {
   validateRepoContract,
   workflowJobBlocks,
   selfHostedWorkflowErrors,
-  benchmarkWorkflowErrors,
   PUBLIC_VERIFY_RUNNER,
-  PUBLIC_BENCHMARK_RUNNER,
 } from '../scripts/check-repo-contract.js';
 
 const PACKAGE_MANAGER = 'pnpm@11.13.1';
@@ -149,6 +147,7 @@ function fixture({ packagePatch = {}, filesPatch = {}, existingPatch = {} } = {}
     'release/contract.json': JSON.stringify(RELEASE_CONTRACT),
     'pnpm-workspace.yaml': PNPM_WORKSPACE,
     '.github/workflows/ci.yml': workflow(),
+    '.github/workflows/consumers.yml': workflow(),
     '.github/workflows/release-dist.yml': releaseWorkflow(),
     ...filesPatch,
   };
@@ -273,7 +272,10 @@ jobs:
 
   it('считает packageManager единственным SSOT версии pnpm', () => {
     const errors = fixture({ packagePatch: { packageManager: 'pnpm@11.13.2' } });
-    expect(errors.filter((error) => error.includes('pnpm action обязан использовать 11.13.2'))).toHaveLength(2);
+    for (const name of ['ci', 'consumers', 'release-dist']) {
+      expect(errors.some(error => error.startsWith('.github/workflows/' + name + '.yml ') &&
+        error.includes('pnpm action обязан использовать 11.13.2'))).toBe(true);
+    }
   });
 
   it('запрещает плавающий packageManager', () => {
@@ -336,22 +338,10 @@ jobs:
   it('публичные проверки используют hosted isolation при сохранённой native matrix', () => {
     const source = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
     expect(selfHostedWorkflowErrors('.github/workflows/ci.yml', source)).toEqual([]);
-    expect(benchmarkWorkflowErrors(source)).toEqual([]);
     expect(source).toContain(`runs-on: ${PUBLIC_VERIFY_RUNNER}`);
-    expect(source).toContain(`runs-on: ${PUBLIC_BENCHMARK_RUNNER}`);
     expect(source).toContain('os: windows-latest');
     expect(source).toContain('os: macos-latest');
     expect(source).toContain('run: pnpm verify');
-  });
-
-  it('принимает benchmark команды в эквивалентной форме - run:', () => {
-    const source = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-    const shorthand = source
-      .replace(/      - name: [^\r\n]+\r?\n        run: pnpm exec playwright/, '      - run: pnpm exec playwright')
-      .replace(/      - name: [^\r\n]+\r?\n        env:\r?\n          (BENCHMARK_RUNNER_ENVIRONMENT: [^\r\n]+)\r?\n        run: ([^\r\n]+)/,
-        '      - run: $2\n        env:\n          $1');
-    expect(shorthand).not.toBe(source);
-    expect(benchmarkWorkflowErrors(shorthand)).toEqual([]);
   });
 
   it('запрещает pull_request_target независимо от выбора runner', () => {
@@ -373,19 +363,6 @@ jobs:
   ])('routing guard отвергает %s', (_, mutate) => {
     const source = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
     expect(selfHostedWorkflowErrors('.github/workflows/ci.yml', mutate(source))).not.toEqual([]);
-  });
-
-  it.each([
-    ['benchmark не входит в CI', source => source.replace('needs: [verify, security, benchmark, native]', 'needs: [verify, security, native]')],
-    ['native не входит в CI', source => source.replace('needs: [verify, security, benchmark, native]', 'needs: [verify, security, benchmark]')],
-    ['удалён native outcome', source => source.replace(' && "$NATIVE_RESULT" == \'success\'', '')],
-    ['удалён success outcome', source => source.replace(' && "$BENCHMARK_RESULT" == \'success\'', '')],
-    ['ошибка замаскирована', source => source.replace('  benchmark:\n', '  benchmark:\n    continue-on-error: true\n')],
-    ['baseline меняется автоматически', source => source.replace('node scripts/bench/compare-consumers.mjs benchmark-results', 'node scripts/bench/compare-consumers.mjs benchmark-results --update')],
-    ['вместо consumer выполняется фикстура', source => source.replace('node scripts/bench/compare-consumers.mjs benchmark-results', 'node test/fixture.js')],
-  ])('benchmark guard отвергает %s', (_, mutate) => {
-    const source = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
-    expect(benchmarkWorkflowErrors(mutate(source))).not.toEqual([]);
   });
 
   it.each(['self-hosted', '[self-hosted, Linux, X64]'])(

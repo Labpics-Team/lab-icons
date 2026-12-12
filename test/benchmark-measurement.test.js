@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { assertRemoteBenchmark, coldRenderSpan, summarize } from '../scripts/bench/measurement.js';
+import { assertRemoteBenchmark, coldRenderSpan, repetitions, summarize } from '../scripts/bench/measurement.js';
 import { measureColdScene } from '../scripts/bench/browser-scene.js';
 
 describe('область и denominator benchmark', () => {
@@ -14,7 +14,13 @@ describe('область и denominator benchmark', () => {
     expect(result.meanStandardError).toBeCloseTo(1 / Math.sqrt(3));
     expect(summarize([1, 2, 4, 8]).median).toBe(3);
   });
-  it.each([[1], [], [1, NaN], [1, -1], [1, Infinity]])('не удаляет плохой повтор ради красивого результата: %j', (values) => {
+  it('в CI проверяет каждую сцену один раз без оценки разброса', () => {
+    for (const event of ['pull_request', 'merge_group', 'push'])
+      expect(repetitions(event)).toEqual({ serverRepetitions: 1, browserRepetitions: 1 });
+    expect(summarize([1])).toEqual({ count: 1, raw: [1] });
+    expect(repetitions('workflow_dispatch')).toEqual({ serverRepetitions: 7, browserRepetitions: 3 });
+  });
+  it.each([[NaN], [-1], [], [1, NaN], [1, -1], [1, Infinity]])('не удаляет плохой повтор ради красивого результата: %j', (values) => {
     expect(() => summarize(values)).toThrow();
   });
 });
