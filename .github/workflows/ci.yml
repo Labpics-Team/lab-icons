@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Icons · Geometry and package compatibility (${{ matrix.os }}, Node ${{ matrix.node }})
+    name: Icon geometry and package compatibility (${{ matrix.os }}, Node ${{ matrix.node }})
     # Публичный код выполняется в стандартных изолированных GitHub-hosted runners.
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -46,14 +46,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup pnpm
+      - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           # Дословно совпадает с package.json#packageManager; repo-contract
           # запрещает второй источник версии.
           version: 11.13.1
 
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node }}
@@ -68,7 +68,7 @@ jobs:
 
       # Bite tests выполняются один раз на основной LTS: сначала доказывают
       # исправность guard на чистом дереве, затем — его запрещающую ветку.
-      - name: Parity guard bites on extra icon
+      - name: Reject icons missing from the reference set
         if: matrix.os == 'ubuntu-latest' && matrix.node == '24'
         shell: bash
         run: |
@@ -86,7 +86,7 @@ jobs:
           fi
           grep -F -- '_EXTRA_TEST' <<<"$parity_output"
 
-      - name: Colour guard bites on hardcoded hex
+      - name: Reject hardcoded icon colors
         if: matrix.os == 'ubuntu-latest' && matrix.node == '24'
         shell: bash
         run: |
@@ -108,16 +108,16 @@ jobs:
   # Уязвимости зависимостей, ошибки конфигурации и секреты в дереве кандидата.
   # Исключение — только запись в .trivyignore.yaml; уязвимость с исправлением блокирует всегда.
   security:
-    name: Source · Dependency, configuration and secret safety
+    name: Dependency and source security
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Получение исходников
+      - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Проверка зависимостей, конфигурации и секретов
+      - name: Scan dependencies, configuration and secrets
         run: |
           set -euo pipefail
           # trivy читает переменные TRIVY_* как флаги: охват проверки задаёт только этот шаг.
@@ -145,7 +145,7 @@ jobs:
     uses: ./.github/workflows/consumers.yml
 
   native:
-    name: Distribution · Installed Compose package behavior
+    name: Installed Compose icons
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -154,16 +154,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Setup pnpm
+      - name: Set up pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 11.13.1
-      - name: Setup Node.js
+      - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Setup Java
+      - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -176,19 +176,19 @@ jobs:
           cmdline-tools-version: '16111833'
           packages: 'platforms;android-37.0'
           log-accepted-android-sdk-licenses: false
-      - name: Проверка и сборка Maven для Desktop, Android и iOS
+      - name: Test and build Maven packages for desktop, Android and iOS
         working-directory: native/compose
         run: |
           node --test scripts/seal-repository.test.mjs
           ./gradlew desktopTest publishAllPublicationsToDistributionRepository
-      - name: Отдельный Kotlin export
+      - name: Export a single icon to Kotlin
         run: node scripts/export-native-symbols.mjs --symbol plus-circle --package pics.lab.icons.consumer.generated --output native/compose/consumer/build/exported
-      - name: Установленный Maven consumer без окна
+      - name: Render installed icons without a window
         working-directory: native/compose
         run: |
           version=$(node -p "require('../../package.json').version")
           ./gradlew -p consumer run --args=--headless "-PiconsVersion=$version" "-PiconsRepository=$PWD/build/repository" "-PexportedIconSource=$PWD/consumer/build/exported"
-      - name: Maven и результаты native
+      - name: Upload Maven packages and rendering results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lab-icons-compose-${{ github.sha }}
@@ -210,7 +210,7 @@ jobs:
     timeout-minutes: 2
     permissions: {}
     steps:
-      - name: Проверка итогов матрицы и безопасности
+      - name: Require all icon checks to pass
         env:
           MATRIX_RESULT: ${{ needs.verify.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
