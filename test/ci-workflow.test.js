@@ -117,8 +117,8 @@ const stubs = {
 };
 
 function runSecurityStep({ findings = [], accepted, candidate = {}, env = {}, crash = 0, realChecksum = false }) {
-  const step = parse(sources().get('ci.yml')).jobs.security.steps
-    .find((entry) => entry.name === 'Scan dependencies, configuration and secrets');
+  const commands = parse(sources().get('ci.yml')).jobs.security.steps.filter((step) => step.run);
+  expect(commands).toHaveLength(1);
   const root = mkdtempSync(join(tmpdir(), 'lab-icons-security-'));
   try {
     const [bin, tree, temp] = ['bin', 'tree', 'temp'].map((name) => join(root, name));
@@ -129,7 +129,7 @@ function runSecurityStep({ findings = [], accepted, candidate = {}, env = {}, cr
     if (accepted) writeFileSync(join(tree, '.trivyignore.yaml'), trivyignore(accepted));
     for (const [name, body] of Object.entries(candidate)) writeFileSync(join(tree, name), body);
     const calls = join(root, 'calls');
-    const result = spawnSync('bash', ['--noprofile', '--norc', '-e', '-c', step.run], {
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-e', '-c', commands[0].run], {
       cwd: tree,
       env: {
         ...process.env,
@@ -151,7 +151,6 @@ function runSecurityStep({ findings = [], accepted, candidate = {}, env = {}, cr
 }
 const biteSpecs = [
   {
-    name: 'Reject icons missing from the reference set',
     command: 'pnpm check:parity',
     mutation: 'cp svg/Filled/accessibility_filled.svg svg/Filled/_EXTRA_TEST_filled.svg',
     capture: 'parity_output="$(pnpm check:parity 2>&1)"',
@@ -159,7 +158,6 @@ const biteSpecs = [
     witness: 'grep -F -- \'_EXTRA_TEST\' <<<"$parity_output"',
   },
   {
-    name: 'Reject hardcoded icon colors',
     command: 'pnpm check:colors',
     mutation: '> dist/svg/Filled/_colour_test.svg',
     capture: 'colour_output="$(pnpm check:colors 2>&1)"',
@@ -168,24 +166,28 @@ const biteSpecs = [
   },
 ];
 
+function biteStep(job, command) {
+  const matches = job.steps.filter((step) => step.run?.startsWith(`${command}\n`));
+  expect(matches).toHaveLength(1);
+  return matches[0];
+}
+
 function assertBiteStep(step, spec) {
-  expect(step).toBeDefined();
   expect(step.if).toBe("matrix.os == 'ubuntu-latest' && matrix.node == '24'");
   expect(step.shell).toBe('bash');
   expect(step['continue-on-error']).toBeUndefined();
-  expect(step.run.startsWith(`${spec.command}\n`)).toBe(true);
   expect(step.run.split(spec.command)).toHaveLength(3);
-  const clean = step.run.indexOf(spec.command);
   const mutation = step.run.indexOf(spec.mutation);
   const capture = step.run.indexOf(spec.capture);
   const statusCheck = step.run.indexOf(`if [[ "$${spec.status}" -eq 0 ]]; then`);
   const witness = step.run.indexOf(spec.witness);
-  expect(clean).toBeGreaterThanOrEqual(0);
-  expect(mutation).toBeGreaterThan(clean);
+  expect(mutation).toBeGreaterThan(0);
   expect(capture).toBeGreaterThan(mutation);
   expect(statusCheck).toBeGreaterThan(capture);
   expect(witness).toBeGreaterThan(statusCheck);
 }
+
+const withoutLabel = ({ name, ...fields }) => fields;
 
 function assertNativeGraph(files) {
   const workflows = new Map([...files].map(([name, source]) => [name, parse(source)]));
@@ -223,23 +225,23 @@ function assertNativeGraph(files) {
     expect(steps[0]['working-directory']).toBeUndefined();
   }
   for (const spec of biteSpecs) {
-    assertBiteStep(verify.steps.find((step) => step.name === spec.name), spec);
+    assertBiteStep(biteStep(verify, spec.command), spec);
   }
   // Свежий checkout без установки зависимостей и без сохранённого токена.
-  expect(workflow.jobs.security).toEqual({
-    name: 'Dependency and source security',
+  const security = withoutLabel(workflow.jobs.security);
+  security.steps = security.steps.map(withoutLabel);
+  expect(security).toEqual({
     'runs-on': 'ubuntu-latest',
     'timeout-minutes': 15,
     steps: [
       {
-        name: 'Checkout',
-        uses: verify.steps.find((step) => step.name === 'Checkout').uses,
+        uses: verify.steps.find((step) => step.uses?.startsWith('actions/checkout@')).uses,
         with: { 'persist-credentials': false },
       },
-      { name: 'Scan dependencies, configuration and secrets', run: securityCommand },
+      { run: securityCommand },
     ],
   });
-  expect(workflow.jobs.benchmark).toEqual({ uses: './.github/workflows/consumers.yml' });
+  expect(withoutLabel(workflow.jobs.benchmark)).toEqual({ uses: './.github/workflows/consumers.yml' });
   expect(workflow.jobs.native['runs-on']).toBe('macos-latest');
   expect(workflow.jobs.native.if).toBeUndefined();
   expect(workflow.jobs.native['continue-on-error']).toBeUndefined();
@@ -252,8 +254,7 @@ function assertNativeGraph(files) {
   expect(gate['continue-on-error']).toBeUndefined();
   expect(gate.defaults).toBeUndefined();
   expect(gate.steps).toHaveLength(1);
-  expect(gate.steps[0]).toEqual({
-    name: 'Require all icon checks to pass',
+  expect(withoutLabel(gate.steps[0])).toEqual({
     env: {
       MATRIX_RESULT: '${{ needs.verify.result }}',
       SECURITY_RESULT: '${{ needs.security.result }}',
@@ -308,22 +309,16 @@ describe('нативный итог CI', () => {
     }],
     ['смена shell verify', (w) => { w.jobs.verify.steps.find((s) => s.run === 'pnpm verify').shell = 'bash {0}'; }],
     ['смена default shell', (w) => { w.defaults = { run: { shell: 'bash {0}' } }; }],
-    ['parity bite без clean baseline', (w) => {
-      const step = w.jobs.verify.steps.find((s) => s.name === biteSpecs[0].name);
-      step.run = step.run.replace(`${biteSpecs[0].command}\n`, '');
-    }],
-    ['parity bite без diagnostic witness', (w) => {
-      const step = w.jobs.verify.steps.find((s) => s.name === biteSpecs[0].name);
-      step.run = step.run.replace(`${biteSpecs[0].witness}\n`, '');
-    }],
-    ['colour bite без clean baseline', (w) => {
-      const step = w.jobs.verify.steps.find((s) => s.name === biteSpecs[1].name);
-      step.run = step.run.replace(`${biteSpecs[1].command}\n`, '');
-    }],
-    ['colour bite без diagnostic witness', (w) => {
-      const step = w.jobs.verify.steps.find((s) => s.name === biteSpecs[1].name);
-      step.run = step.run.replace(`${biteSpecs[1].witness}\n`, '');
-    }],
+    ...biteSpecs.flatMap(({ command, witness }) => [
+      [`${command} без проверки чистого дерева`, (w) => {
+        const step = biteStep(w.jobs.verify, command);
+        step.run = step.run.replace(`${command}\n`, '');
+      }],
+      [`${command} без проверки причины отказа`, (w) => {
+        const step = biteStep(w.jobs.verify, command);
+        step.run = step.run.replace(`${witness}\n`, '');
+      }],
+    ]),
     ['фальшивый результат', (w) => { w.jobs.required.steps[0].env.MATRIX_RESULT = 'success'; }],
     ['security вне итога', (w) => { w.jobs.required.needs = 'verify'; }],
     ['фальшивый результат security', (w) => { w.jobs.required.steps[0].env.SECURITY_RESULT = 'success'; }],
@@ -333,6 +328,7 @@ describe('нативный итог CI', () => {
     ['игнорирование benchmark job', (w) => { w.jobs.benchmark['continue-on-error'] = true; }],
     ['пропуск security job', (w) => { w.jobs.security.if = false; }],
     ['игнорирование security job', (w) => { w.jobs.security['continue-on-error'] = true; }],
+    ['security пропускает checkout', (w) => { w.jobs.security.steps[0].if = false; }],
     ['security сохраняет токен', (w) => { w.jobs.security.steps[0].with['persist-credentials'] = true; }],
     ['security ставит зависимости', (w) => {
       w.jobs.security.steps.splice(1, 0, { run: 'pnpm install --frozen-lockfile' });
