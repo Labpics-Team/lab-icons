@@ -88,12 +88,17 @@ it('does not silently reuse optical coordinate bindings after an author master c
   expect(existsSync(join(input.root, input.manifest.icons.accessibility.outline.master))).toBe(false);
 });
 
-it('a new full snapshot preserves every unchanged master and builds all production state laws', async () => {
+it('A new Figma version keeps the original artwork and state transitions', async () => {
   const temporaryRoot = mkdtempSync(join(tmpdir(), 'lab-icons-sync-')); temporary.push(temporaryRoot);
   const root = createCleanPackSource(repository, join(temporaryRoot, 'repository'));
   const captureRoot = join(temporaryRoot, 'capture');
   const source = loadSymbolSource(root), manifest = projectAuthorBaseline(source);
+  const before = loadAuthorBaseline(root, { manifest });
+  const read = path => JSON.parse(readFileSync(join(root, path), 'utf8'));
+  const anatomy = read('semantics/anatomy.json'), grid = read('semantics/grid.json');
   manifest.source.version = (BigInt(manifest.source.version) + 1n).toString();
+  const states = source.compatibility.stateGroups;
+  const expected = { ...states, source: { ...states.source, version: manifest.source.version } };
   for (const [id, variants] of Object.entries(manifest.icons)) for (const [variant, receipt] of Object.entries(variants)) {
     const bytes = readFileSync(join(root, receipt.master));
     delete receipt.version;
@@ -101,8 +106,8 @@ it('a new full snapshot preserves every unchanged master and builds all producti
     write(captureRoot, receipt.master, bytes);
   }
   write(captureRoot, 'receipt.json', JSON.stringify(manifest));
-  const run = async (file, args, timeout = 30_000) => {
-    const result = await runProcessTree(file, args, { cwd: root, env: cleanPackEnvironment(), signal: AbortSignal.timeout(timeout) });
+  const run = async (file, args, signal = AbortSignal.timeout(30_000)) => {
+    const result = await runProcessTree(file, args, { cwd: root, env: cleanPackEnvironment(), signal });
     expect(result.error, `${result.stdout}\n${result.stderr}`).toBeUndefined();
     expect(result.status, `${result.error ?? ''}\n${result.stdout}\n${result.stderr}`).toBe(0);
     return result.stdout;
@@ -113,22 +118,21 @@ it('a new full snapshot preserves every unchanged master and builds all producti
   const next = loadAuthorBaseline(root);
   expect(next.source.version).toBe(manifest.source.version);
   expect(existsSync(join(root, 'masters/figma', manifest.source.version))).toBe(false);
-  for (const [id, variants] of Object.entries(next.icons)) for (const [variant, receipt] of Object.entries(variants)) {
-    const previous = source.symbols[id].variants[variant].provenance;
-    expect(receipt.master).toBe(previous.master);
-    expect(receipt.author.version).toBe(previous.version ?? source.capture.source.version);
-    expect(receipt.author.masterSha256).toBe(previous.sha256);
+  expect(Object.keys(next.icons)).toEqual(Object.keys(before.icons));
+  for (const [id, variants] of Object.entries(before.icons)) for (const [variant, original] of Object.entries(variants)) {
+    const receipt = next.icons[id][variant];
+    expect(receipt.master).toBe(original.master);
+    expect(receipt.author, `${id}/${variant}`).toEqual(original.author);
   }
-  const document = JSON.parse(readFileSync(join(root, 'semantics/author-state-groups.json'), 'utf8'));
-  expect([...new Set(Object.values(document.groups).map(group => group.law))].sort())
-    .toEqual(['dots.orient', 'enclosure.replace', 'source.replace']);
-  const build = pnpmInvocation(['build']);
-  // The real clean build competes with geometry suites on CI. This is a
-  // liveness limit, not a performance assertion; one CLI call used to get 90s.
-  await run(build.file, build.args, 240_000);
-  // The consumer reads actual package exports and checks geometry, provenance and transitions for every group.
-  const grid = JSON.parse(readFileSync(join(root, 'semantics/grid.json'), 'utf8'));
-  write(root, 'state-expected.json', JSON.stringify(statePackageExpectations(next, document, grid)));
+  expect(read('semantics/author-state-groups.json')).toEqual(expected);
+  // The checked-in legacy catalog is independent of the capture version. Its anatomy must not move.
+  expect(read('semantics/anatomy.json')).toEqual(anatomy);
+  const buildLimit = AbortSignal.timeout(240_000);
+  for (const task of ['build:static', 'build:ir']) {
+    const build = pnpmInvocation([task]);
+    await run(build.file, build.args, buildLimit);
+  }
+  write(root, 'state-expected.json', JSON.stringify(statePackageExpectations(before, expected, grid)));
   write(root, 'state-consumer.mjs', "import { readFileSync } from 'node:fs';\n" + stateArtifactConsumerSource());
   await run(process.execPath, ['state-consumer.mjs']);
 }, 330_000);

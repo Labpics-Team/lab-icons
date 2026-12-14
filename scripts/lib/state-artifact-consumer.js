@@ -77,6 +77,8 @@ export function verifyInstalledStateGroup(group, expected, prepareContourStateEf
   require(equal(capabilities.states.map(state => state.id), expected.states.map(state => state.id)), 'state census');
   const initial = group.renderStateSvg(expected.defaultState);
   require(initial.ok, 'mount SVG refusal');
+  const implicit = group.renderStateSvg();
+  require(implicit.ok && implicit.svg === initial.svg, `${expected.group}: expected initial state ${expected.defaultState}`);
   require(!/\b(?:transform|clip-path|mask|style|on[a-z]+)=/.test(initial.svg) &&
     !/<(?!\/?(?:svg|g|path)\b)/.test(initial.svg), 'mount paint/node language');
   const mounted = [...initial.svg.matchAll(/<g\b[^>]*data-state="([^"]+)"[^>]*opacity="([01])">([\s\S]*?)<\/g>/g)];

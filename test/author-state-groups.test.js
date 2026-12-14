@@ -696,6 +696,7 @@ describe('enclosure.replace: adversarial admission и compatibility', () => {
     const expected = statePackageExpectations(baseline, document)['status-circle'];
     expect(() => verifyInstalledStateGroup(group, expected)).not.toThrow();
     const wrappers = [
+      { ...group, renderStateSvg: (state = 'confirmation') => group.renderStateSvg(state) },
       { ...group, render(state) { const result = group.render(state); return { ...result, svg: result.svg.replace('M12 1.5', 'M12.01 1.5') }; } },
       { ...group, render(state) { const result = group.render(state); return { ...result, svg: result.svg.replaceAll('fill="currentColor"', 'fill="#ff0000"') }; } },
       { ...group, render(state) { const result = group.render(state); return { ...result, svg: result.svg.replace('</svg>', '<rect width="24" height="24"/></svg>') }; } },
