@@ -40,6 +40,18 @@ describe('наблюдения не подменяют BENCH qualification', () 
     expect(result.defaultGlyphBytes[0].bytes.verdict).toBe('PASS');
     expect(result.comparableCold).toEqual([]);
   });
+  it('checks the size of a single icon against its own full import', () => {
+    const retained = { id: 'retained-model-time', lane: 'retained-identical-output', icon: 'time', kind: 'glyph', bundles: [bundle('baseline', 10000)] };
+    const changed = { id: 'current-author-time', lane: 'current-author', icon: 'time', kind: 'glyph', baselineReference: retained.id,
+      bundles: [bundle('candidate', 500)], browser: rows('candidate') };
+    const analyze = ref => analyzeConsumerReport({ cases: ref ? [ref, changed] : [changed] });
+    expect(analyze(retained).defaultGlyphBytes[0].bytes.verdict).toBe('PASS');
+    changed.bundles[0] = bundle('candidate', 501);
+    expect(analyze(retained).benchmarkVerdict).toBe('FAIL');
+    for (const reference of [undefined, { ...retained, icon: 'alert' }, { ...retained, axes: { opsz: 32 } }]) {
+      expect(() => analyze(reference)).toThrow('нет полного импорта time');
+    }
+  });
   it('пустой partial report и missing bundle не становятся PASS', () => {
     expect(analyzeConsumerReport({}).benchmarkVerdict).toBe('INCOMPLETE');
     const source = pair('outline');

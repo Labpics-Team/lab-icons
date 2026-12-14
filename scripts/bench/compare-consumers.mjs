@@ -269,9 +269,11 @@ try {
   for (const variant of ['outline', 'filled']) report.staticPairs.push(await makeStaticPair(prepared[1], variant, outdir));
   report.loadingPairs = [await makeLoadingPair(prepared[1], authorConsumer, outdir)];
   measureLoadingServer(report.loadingPairs[0], prepared[1], temp, output, report);
+  // У прежнего полного импорта один набор измерений, даже если он нужен ещё и для бюджета байтов.
+  const participants = row => row.candidateOnly || row.baselineReference ? [prepared[1]] : prepared;
   for (const testCase of CASES) {
     const result = { ...testCase, bundles: [], server: [], browser: [] };
-    const selected = testCase.candidateOnly ? [prepared[1]] : prepared;
+    const selected = participants(testCase);
     const labels = selected.map(item => item.label);
     const author = testCase.lane === 'current-author' ? authorConsumer.icons[testCase.icon]?.outline : null;
     if (testCase.lane === 'current-author' && !author) throw new Error(`${testCase.icon}: нет проверенного current master`);
@@ -294,11 +296,6 @@ try {
           observations[packageCase.label].push(sample);
           if (testCase.kind === 'static' && packageCase.label === 'candidate') validateAuthorStaticObservation(sample, author, count);
           else if (sliced) validateAuthorObservation(sample, author);
-          else if (testCase.lane === 'current-author' && testCase.kind !== 'static') {
-            const reference = report.cases.find(item => item.id === testCase.baselineReference)?.server.find(item => item.label === 'baseline' && item.count === count)?.observations[0];
-            if (!reference) throw new Error(`${testCase.id}: recorded baseline reference отсутствует`);
-            validateRetainedPair(reference, sample);
-          }
         }
       }
       if (testCase.lane === 'retained-identical-output') observations.baseline.forEach((row, index) => validateRetainedPair(row, observations.candidate[index]));
@@ -355,7 +352,7 @@ try {
     writeFileSync(join(output, 'consumer-comparison.json'), JSON.stringify(report, null, 2));
   }
   for (const result of report.cases) {
-    const labels = result.candidateOnly ? ['candidate'] : ['baseline', 'candidate'];
+    const labels = participants(result).map(item => item.label);
     for (const slowdown of [1, 4]) for (const count of COUNTS) {
       const observations = { baseline: [], candidate: [] };
       const browserRows = labels.map(label => ({ label, count, slowdown, observations: observations[label] }));

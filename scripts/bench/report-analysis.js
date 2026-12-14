@@ -12,6 +12,15 @@ function bytes(bundles, baselineLabel, candidateLabel, maximumRatio) {
   return { verdict: Object.values(metrics).every(value => value.verdict === 'PASS') ? 'PASS' : 'FAIL', metrics };
 }
 
+function glyphBundles(row, cases) {
+  if (!row.baselineReference) return row.bundles;
+  const reference = cases.find(item => item.id === row.baselineReference && item.lane === 'retained-identical-output' &&
+    item.kind === row.kind && item.icon === row.icon && !item.axes);
+  const baseline = reference?.bundles.find(bundle => bundle.label === 'baseline');
+  if (!baseline) throw new Error(`${row.id}: нет полного импорта ${row.icon} в ${row.baselineReference}`);
+  return [baseline, ...row.bundles];
+}
+
 function cold(rows, baselineLabel, candidateLabel, maximumRatio) {
   const output = [];
   for (const baseline of rows.filter(row => row.label === baselineLabel)) {
@@ -42,7 +51,7 @@ export function analyzeConsumerReport(report) {
   });
   const defaultGlyphBytes = (report.cases ?? []).filter(row => row.lane === 'current-author' && row.kind === 'glyph' && !row.candidateOnly && !row.axes)
     .map(row => ({ id: row.id, geometryAttribution: row.comparison?.attribution,
-      bytes: bytes(row.bundles, 'baseline', 'candidate', 0.05) }));
+      bytes: bytes(glyphBundles(row, report.cases), 'baseline', 'candidate', 0.05) }));
   const comparableCold = (report.cases ?? []).filter(row => row.lane === 'retained-identical-output' && row.comparison?.sameGeometryComparison === true)
     .map(row => ({ id: row.id, conditionalInference: cold(row.browser.filter(value => value.count === 1), 'baseline', 'candidate', 0.8) }));
   const byteFailure = staticPairs.some(row => row.byteOverhead.verdict === 'FAIL' || row.staticRuntime.verdict === 'FAIL') ||
