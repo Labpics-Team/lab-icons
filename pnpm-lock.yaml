@@ -15,8 +15,8 @@ importers:
         specifier: 0.18.5
         version: 0.18.5
       '@labpics/motion':
-        specifier: 0.5.0
-        version: 0.5.0
+        specifier: 0.6.0
+        version: 0.6.0
       '@lottiefiles/dotlottie-web':
         specifier: 0.83.2
         version: 0.83.2
@@ -246,8 +246,8 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
-  '@labpics/motion@0.5.0':
-    resolution: {integrity: sha512-HtZceGmhBc4ldefBRpW6mg0cTLSINsyH1fXGKm9TXn57btjTnA3LPwq41Rdkd+cWWd2dA3qXGulPnJo+EcRFlQ==}
+  '@labpics/motion@0.6.0':
+    resolution: {integrity: sha512-fxK/MdVW70BGEaseUp8V/o1gYL9JjyLQAz81xER6hvW6U9/jjZQ3u3lr4BdodVuv2VGd1DHa2XC+boMi3Gsovg==}
     engines: {node: '>=22'}
     peerDependencies:
       '@angular/core': '>=16.0.0'
@@ -1362,7 +1362,7 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@labpics/motion@0.5.0': {}
+  '@labpics/motion@0.6.0': {}
 
   '@loaderkit/resolve@1.0.6':
     dependencies:

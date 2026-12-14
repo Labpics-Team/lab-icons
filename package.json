@@ -1648,7 +1648,7 @@
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
-    "@labpics/motion": "0.5.0",
+    "@labpics/motion": "0.6.0",
     "@lottiefiles/dotlottie-web": "0.83.2",
     "esbuild": "0.28.2",
     "fflate": "0.8.3",
