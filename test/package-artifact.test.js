@@ -213,10 +213,12 @@ describe('check-package-artifact', () => {
 
   it.each([
     ['linux', 'accepted'],
-    ['linux', 'rejected'],
+    ['linux', 'attw'],
+    ['linux', 'publint'],
     ['win32', 'accepted'],
-    ['win32', 'rejected'],
-  ])('проверяет именно packed tarball и сохраняет отказ attw (%s, %s)', (platform, verdict) => {
+    ['win32', 'attw'],
+    ['win32', 'publint'],
+  ])('проверяет именно packed tarball и сохраняет отказы обоих анализаторов (%s, %s)', (platform, verdict) => {
     const fixture = mkdtempSync(join(tmpdir(), 'lab-icons-type-gate-'));
     roots.push(fixture);
     write(
@@ -255,8 +257,15 @@ describe('check-package-artifact', () => {
         ) {
           throw new Error('analyzer received a different artifact');
         }
-        if (verdict === 'rejected') throw typeFailure;
+        if (verdict === 'attw') throw typeFailure;
         return 'fixture types accepted\n';
+      }
+      if (argv[0] === 'exec' && argv[1] === 'publint') {
+        if (argv[2] !== tarball || readFileSync(argv[2], 'utf8') !== 'only archive emitted by this pack') {
+          throw new Error('publint received a different artifact');
+        }
+        if (verdict === 'publint') throw new Error('publint rejected fixture exports');
+        return 'fixture exports accepted\n';
       }
       if (argv[0] === 'install') {
         const manifest = JSON.parse(readFileSync(join(options.cwd, 'package.json'), 'utf8'));
@@ -276,13 +285,18 @@ describe('check-package-artifact', () => {
     });
     expect(tarball).toBeDefined();
     expect(calls.map(({ argv }) => argv[0])).toEqual(
-      verdict === 'accepted' ? ['pack', 'exec', 'install'] : ['pack', 'exec'],
+      verdict === 'attw' ? ['pack', 'exec']
+        : verdict === 'publint' ? ['pack', 'exec', 'exec'] : ['pack', 'exec', 'exec', 'install'],
     );
     expect(calls[1].argv).toEqual([
       'exec', 'attw', tarball,
       '--profile', 'esm-only', '--format', 'table', '--no-emoji', '--no-color',
     ]);
     expect(calls[1].cwd).toBe(fixture);
+    if (verdict !== 'attw') {
+      expect(calls[2].argv).toEqual(['exec', 'publint', tarball, '--strict']);
+      expect(calls[2].cwd).toBe(fixture);
+    }
     if (platform === 'win32') {
       expect(calls[1].command).toBe('fixture-cmd.exe');
       expect(calls[1].args.slice(0, 4)).toEqual(['/d', '/s', '/c', 'pnpm.cmd']);
@@ -294,6 +308,9 @@ describe('check-package-artifact', () => {
     if (verdict === 'accepted') {
       expect(installedTarball).toBe(tarball);
       expect(result.errors[0]).toContain('consumer boundary reached');
+    } else if (verdict === 'publint') {
+      expect(installedTarball).toBeUndefined();
+      expect(result.errors[0]).toContain('publint rejected fixture exports');
     } else {
       expect(installedTarball).toBeUndefined();
       expect(result.errors[0]).toContain('attw rejected fixture types');
