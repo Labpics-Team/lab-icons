@@ -9,7 +9,7 @@ const measure = text => {
 export function compactGeneratedModule(layouts) {
   const baseline = measure(layouts[0]);
   let selected = baseline;
-  for (const layout of layouts) {
+  for (const layout of layouts.slice(1)) {
     const candidate = measure(layout);
     if (candidate.bytes <= baseline.bytes && candidate.gzipBytes <= baseline.gzipBytes &&
         (candidate.gzipBytes < selected.gzipBytes ||
