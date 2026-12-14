@@ -1,4 +1,4 @@
-import { coldRenderSpan } from './measurement.js';
+import { checkedSvgLength, coldRenderSpan } from './measurement.js';
 
 /** Native FCP наблюдается только на пустом документе; rAF его не подменяет. */
 export async function measureColdScene(load, count) {
@@ -43,14 +43,14 @@ export async function measureScene(create, count, cold) {
   const firstStarted = performance.now();
   const first = create();
   const firstCreatedAt = performance.now();
+  if (typeof first !== 'string' || !first.startsWith('<svg')) throw new Error('consumer: неверный SVG');
   const firstCreateMs = firstCreatedAt - firstStarted;
   const fragment = document.createDocumentFragment();
   let completedBytes = 0;
   const started = performance.now();
   for (let index = 0; index < count; index++) {
     const svg = index === 0 ? first : create();
-    if (typeof svg !== 'string' || !svg.startsWith('<svg')) throw new Error('consumer: неверный SVG');
-    completedBytes += svg.length;
+    completedBytes += checkedSvgLength(first, svg, index);
     const button = document.createElement('button');
     button.type = 'button';
     button.setAttribute('aria-label', 'Открыть действие');
@@ -85,13 +85,6 @@ export async function measureScene(create, count, cold) {
       buttonLabel: button.getAttribute('aria-label'), decorativeSvg: true };
   }
   const mountedCDPMetrics = await window.sampleMountedMetrics();
-  const frames = [];
-  let previous = performance.now();
-  for (let index = 0; index < 24; index++) {
-    const now = await new Promise(resolve => requestAnimationFrame(resolve));
-    frames.push(now - previous);
-    previous = now;
-  }
   if (stage.querySelectorAll('button').length !== count || stage.querySelectorAll('svg').length !== count) throw new Error('consumer: потерян mounted symbol');
   if ([...stage.querySelectorAll('button')].some(button => !button.getAttribute('aria-label') || button.getBoundingClientRect().width < 44)) throw new Error('consumer: нарушен accessible hit target');
   const domElements = stage.querySelectorAll('*').length;
@@ -101,7 +94,7 @@ export async function measureScene(create, count, cold) {
   await Promise.resolve();
   const cleanupMs = performance.now() - cleanupStarted;
   observer.disconnect();
-  return { count, completed: count, completedBytes, firstSvg: first, firstCreateMs, createDomMs, mountLayoutMs, firstPaintOpportunityMs, cleanupMs, lifecycleMs: performance.now() - firstStarted, mountedCDPMetrics, domElements, mutations, frames, stageWidth: layout.width, stageHeight: layout.height,
+  return { count, completed: count, completedBytes, firstSvg: first, firstCreateMs, createDomMs, mountLayoutMs, firstPaintOpportunityMs, cleanupMs, lifecycleMs: performance.now() - firstStarted, mountedCDPMetrics, domElements, mutations, stageWidth: layout.width, stageHeight: layout.height,
     ...(coldTiming ? { coldImportMs: coldTiming.coldImportMs, coldImportToUsefulRenderMs: coldTiming.coldImportToUsefulRenderMs, coldTiming } : {}) };
 }
 
