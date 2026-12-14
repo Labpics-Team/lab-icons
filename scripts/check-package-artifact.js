@@ -576,6 +576,13 @@ export function checkPackageArtifact({
       commandOptions,
     );
     process.stdout.write(typeReport);
+    // Lint the published files and exports of the same archive we install.
+    const lintReport = runPnpm(
+      ['exec', 'publint', tarball, '--strict'],
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      commandOptions,
+    );
+    process.stdout.write(lintReport);
     const tarballSpecifier = localTarballSpecifier(consumer, tarball);
 
     writeFileSync(
