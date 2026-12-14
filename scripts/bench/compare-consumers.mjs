@@ -23,6 +23,7 @@ import { contractEntrypoints } from '../lib/export-surface.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = '03a4ca3ac1bf7978f9e8f554106c132a69668afb';
+const MOTION_FIXTURE = '0.5.0';
 const COUNTS = [1, 100, 10000];
 const CASES = [
   { id: 'current-author-static-accessibility', lane: 'current-author', kind: 'static', icon: 'accessibility' },
@@ -60,7 +61,7 @@ function prepare(temp, label, revision) {
   if (tarballs.length !== 1) throw new Error(`${label}: pack должен создать один tarball`);
   const tarball = join(pack, tarballs[0]);
   const pkg = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
-  writeFileSync(join(consumer, 'package.json'), JSON.stringify({ name: `lab-icons-bench-${label}`, private: true, type: 'module', packageManager: pkg.packageManager, dependencies: { '@labpics/icons': localTarballSpecifier(consumer, tarball), '@labpics/motion': '0.5.0' } }));
+  writeFileSync(join(consumer, 'package.json'), JSON.stringify({ name: `lab-icons-bench-${label}`, private: true, type: 'module', packageManager: pkg.packageManager, dependencies: { '@labpics/icons': localTarballSpecifier(consumer, tarball), '@labpics/motion': MOTION_FIXTURE } }));
   const installStarted = performance.now();
   pnpm(['install', '--offline', '--ignore-scripts', '--no-lockfile'], consumer);
   const installMs = performance.now() - installStarted;
@@ -228,6 +229,8 @@ try {
   const revision = command('git', ['rev-parse', 'HEAD'], ROOT).trim();
   report = { version: 2, baseline: BASELINE, candidate: revision, timestamp: new Date().toISOString(), environment: { node: process.version, v8: process.versions.v8, platform: platform(), osRelease: release(), hostname: hostname(), cpus: cpus().map(cpu => ({ model: cpu.model, speed: cpu.speed })), totalmem: totalmem(), freemem: freemem(), runnerEnvironment: process.env.BENCHMARK_RUNNER_ENVIRONMENT, githubRunId: process.env.GITHUB_RUN_ID, githubRunAttempt: process.env.GITHUB_RUN_ATTEMPT }, protocol: { ...repetitions(process.env.GITHUB_EVENT_NAME), counts: COUNTS, cpuSlowdowns: [1, 4], comparison: 'baseline/candidate чередуются; каждый server sample — новый Node process; каждый browser sample — новый context', lanes: { 'retained-identical-output': 'full IR: тот же SVG, без снятия equality oracle', 'current-author': 'root static и sliced current master против recorded baseline: geometry/representation confound; не same-geometry speedup' }, caveats: ['4× CDP slowdown — синтетическое замедление, не физическое constrained hardware', '10000 mounted symbols включают offscreen DOM; viewport 1280×800', 'rAF интервал — frame opportunity, не GPU presentation time', 'peak heap не заявляется: CDP и Node сохраняют точечные наблюдения', 'статистика доступна только при повторных измерениях', 'pack/install и bundler compile — одиночные наблюдения, не latency distribution', 'server измеряет создание SVG, browser измеряет DOM/layout', 'motion принадлежит recorded full IR, не текущим source-only Figma masters', 'current-author lane меняет author geometry и representation: причинный same-geometry speedup не заявляется'] }, packages: [], cases: [], motion: [] };
   writeFileSync(join(output, 'consumer-comparison.json'), JSON.stringify(report, null, 2));
+  // Prime the pinned benchmark input before timing either offline installation.
+  pnpm(['store', 'add', `@labpics/motion@${MOTION_FIXTURE}`], temp);
   const prepared = [prepare(temp, 'baseline', BASELINE), prepare(temp, 'candidate', revision)];
   report.packages = prepared.map(({ source, consumer, packageRoot, tarball, ...facts }) => facts);
   const authorRequest = join(temp, 'author-request.json');
