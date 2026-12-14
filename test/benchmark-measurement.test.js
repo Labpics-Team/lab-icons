@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { assertRemoteBenchmark, coldRenderSpan, repetitions, summarize } from '../scripts/bench/measurement.js';
+import { assertRemoteBenchmark, checkedSvgLength, coldRenderSpan, repetitions, summarize } from '../scripts/bench/measurement.js';
 import { measureColdScene } from '../scripts/bench/browser-scene.js';
 
 describe('область и denominator benchmark', () => {
@@ -7,6 +7,11 @@ describe('область и denominator benchmark', () => {
     expect(() => assertRemoteBenchmark({})).toThrow(/удалённом/);
     expect(() => assertRemoteBenchmark({ CI: 'true', GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: '1' })).toThrow(/удалённом/);
     expect(() => assertRemoteBenchmark({ CI: 'true', GITHUB_ACTIONS: 'true', GITHUB_RUN_ID: '1', BENCHMARK_RUNNER_ENVIRONMENT: 'self-hosted' })).not.toThrow();
+  });
+  it('rejects a different path in the second icon even at the same size', () => {
+    const svg = '<svg><path d="M2 2 H8"/></svg>';
+    expect(checkedSvgLength(svg, svg, 1)).toBe(svg.length);
+    expect(() => checkedSvgLength(svg, svg.replace('H8', 'H9'), 1)).toThrow('SVG #2');
   });
   it('сохраняет все наблюдения, разброс и стандартную ошибку среднего', () => {
     const result = summarize([1, 2, 3]);

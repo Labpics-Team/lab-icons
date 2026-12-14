@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
-import { assertRemoteBenchmark } from './measurement.js';
+import { assertRemoteBenchmark, checkedSvgLength } from './measurement.js';
 
 assertRemoteBenchmark();
 const request = JSON.parse(readFileSync(process.argv[2], 'utf8'));
@@ -20,7 +20,7 @@ const firstSvgMs = performance.now() - firstStarted;
 if (typeof first !== 'string' || !first.startsWith('<svg') || !first.includes('</svg>')) throw new Error('benchmark: consumer не получил SVG');
 let completedBytes = 0;
 const renderStarted = performance.now();
-for (let index = 0; index < request.count; index++) completedBytes += svgOf(create()).length;
+for (let index = 0; index < request.count; index++) completedBytes += checkedSvgLength(first, svgOf(create()), index);
 const svgGenerationMs = performance.now() - renderStarted;
 if (completedBytes !== first.length * request.count) throw new Error('benchmark: потеря или изменение полезного результата');
 const warmStarted = performance.now();

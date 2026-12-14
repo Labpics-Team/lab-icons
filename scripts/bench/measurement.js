@@ -4,6 +4,12 @@ export function repetitions(event) {
     : { serverRepetitions: 1, browserRepetitions: 1 };
 }
 
+/** Повторяем один запрос: одинакового размера недостаточно для совпадения SVG. */
+export function checkedSvgLength(first, svg, index) {
+  if (svg !== first) throw new Error(`benchmark: SVG #${index + 1} отличается от первого результата`);
+  return svg.length;
+}
+
 /** Простые статистики сохраняют сырые повторы и область измерения. */
 export function summarize(values) {
   if (!Array.isArray(values) || values.length === 0 || values.some((value) => !Number.isFinite(value) || value < 0)) {
