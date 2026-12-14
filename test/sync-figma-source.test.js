@@ -6,7 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 import { afterEach, expect, it } from 'vitest';
 import { runProcessTree } from './helpers/run-process-tree.js';
-import { createCleanPackSource, cleanPackEnvironment, pnpmInvocation } from '../scripts/check-package-artifact.js';
+import { createCleanPackSource, cleanPackEnvironment } from '../scripts/check-package-artifact.js';
+import { bundle, createAuthorSourceProjection } from '../scripts/build-ir.mjs';
+import { authorStateLawNames, compileAuthorStateGroups, renderStateGroupModule, stateRuntimeTargets } from '../scripts/lib/author-state-groups.js';
+import { createGlyphCompiler } from '../src/ir/compiler.js';
+import * as assembly from '../src/ir/svg-assembly.js';
 import { authorPathFingerprint, loadAuthorBaseline } from '../scripts/lib/author-baseline.js';
 import { loadSymbolSource, projectAuthorBaseline } from '../scripts/lib/symbol-source.js';
 import { stateArtifactConsumerSource, statePackageExpectations } from '../scripts/lib/state-artifact-consumer.js';
@@ -127,12 +131,31 @@ it('A new Figma version keeps the original artwork and state transitions', async
   expect(read('semantics/author-state-groups.json')).toEqual(expected);
   // The checked-in legacy catalog is independent of the capture version. Its anatomy must not move.
   expect(read('semantics/anatomy.json')).toEqual(anatomy);
-  const buildLimit = AbortSignal.timeout(240_000);
-  for (const task of ['build:static', 'build:ir']) {
-    const build = pnpmInvocation([task]);
-    await run(build.file, build.args, buildLimit);
+  // This capture changes only the state source receipt. The ordinary package
+  // verifier already builds and installs the complete artifact.
+  const stateSpec = read('semantics/author-state-groups.json');
+  const authorSpec = read('semantics/author-anatomy.json');
+  const catalog = read('semantics/catalog.json');
+  const { compiler } = createAuthorSourceProjection({ author: next, authorSpec, catalog, grid, createGlyphCompiler });
+  const payloads = compileAuthorStateGroups(next, stateSpec, { compiler, grid, ...assembly });
+  const dist = join(root, 'dist');
+  for (const area of ['ir', 'motion']) mkdirSync(join(dist, area), { recursive: true });
+  for (const target of stateRuntimeTargets(authorStateLawNames(stateSpec))) {
+    await bundle(root, dist, target.entry, `ir/${target.runtime}`);
   }
+  await bundle(root, dist, 'src/ir/contour-runtime.ts', 'ir/contour-runtime.js');
+  await bundle(root, dist, 'src/motion/index.ts', 'motion/index.js', ['../ir/contour-runtime.js']);
+  for (const [name, payload] of Object.entries(payloads))
+    write(root, `dist/states/${name}.js`, renderStateGroupModule(payload));
   write(root, 'state-expected.json', JSON.stringify(statePackageExpectations(before, expected, grid)));
   write(root, 'state-consumer.mjs', "import { readFileSync } from 'node:fs';\n" + stateArtifactConsumerSource());
   await run(process.execPath, ['state-consumer.mjs']);
+  // The installed API must distinguish a new receipt from the same old drawing.
+  write(root, 'state-expected.json', JSON.stringify(statePackageExpectations(before, states, grid)));
+  const stale = await runProcessTree(process.execPath, ['state-consumer.mjs'], {
+    cwd: root, env: cleanPackEnvironment(), signal: AbortSignal.timeout(30_000),
+  });
+  expect(stale.error).toBeUndefined();
+  expect(stale.status).toBe(1);
+  expect(stale.stderr).toMatch(/state artifact: .*spec\/source.*provenance/);
 }, 330_000);

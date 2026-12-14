@@ -117,6 +117,32 @@ export async function bundle(root, staging, entry, target, external = []) {
   writeFileSync(output.path, headers + output.text);
 }
 
+/** Shared author source projection, independent of optics and distribution layout. */
+export function createAuthorSourceProjection({ author, authorSpec, catalog, grid, createGlyphCompiler }) {
+  const annotations = compileAuthorAnatomyWithEvidence(author, authorSpec, grid);
+  const annotatedSources = annotations.contracts;
+  const authorSources = Object.fromEntries(Object.entries(author.icons).map(([icon, variants]) => [icon,
+    Object.fromEntries(Object.entries(variants).map(([variant, item]) => [variant, {
+      ...item, sourceContract: annotatedSources[`${icon}/${variant}`] ?? item.sourceContract,
+    }])),
+  ]));
+  const names = Object.keys(author.icons).sort();
+  const sourceCatalog = {
+    canvas: catalog.canvas,
+    axes: catalog.axes,
+    icons: Object.fromEntries(names.map(icon => [icon, {
+      source: Object.fromEntries(['outline', 'filled'].map(variant => [variant, authorSources[icon][variant].sourceContract])),
+      model: null,
+    }])),
+  };
+  const staticIcons = Object.fromEntries(names.flatMap(icon =>
+    ['outline', 'filled'].map(variant => [symbolExportName(icon, variant), author.icons[icon][variant].artifactSvg])));
+  const compiler = createGlyphCompiler({
+    catalog: sourceCatalog, anatomy: { version: 1, glyphs: {} }, grid, staticIcons,
+  });
+  return { annotations, authorSources, compiler, names };
+}
+
 async function compileIrTargets({ root, staging, preview = false }) {
   const optics = compileOpticalCorpus(root, { preview });
   execFileSync(process.execPath, [join(root, 'scripts/build-anatomy-projection.mjs')], { cwd: root, stdio: 'inherit' });
@@ -205,27 +231,9 @@ async function compileIrTargets({ root, staging, preview = false }) {
     const grid = read(root, 'semantics/grid.json');
     const author = loadAuthorBaseline(root);
     const variationNames = new Set(authorVariationIconNames(authorSpec));
-    const annotations = compileAuthorAnatomyWithEvidence(author, authorSpec, grid);
-    const annotatedSources = annotations.contracts;
-    const authorSources = Object.fromEntries(Object.entries(author.icons).map(([icon, variants]) => [icon,
-      Object.fromEntries(Object.entries(variants).map(([variant, item]) => [variant, {
-        ...item, sourceContract: annotatedSources[`${icon}/${variant}`] ?? item.sourceContract,
-      }])),
-    ]));
-    const names = Object.keys(author.icons).sort();
-    const sourceCatalog = {
-      canvas: catalog.canvas,
-      axes: catalog.axes,
-      icons: Object.fromEntries(names.map(icon => [icon, {
-        source: Object.fromEntries(['outline', 'filled'].map(variant => [variant, authorSources[icon][variant].sourceContract])),
-        model: null,
-      }])),
-    };
-    const staticIcons = Object.fromEntries(names.flatMap(icon =>
-      ['outline', 'filled'].map(variant => [symbolExportName(icon, variant), author.icons[icon][variant].artifactSvg])));
     const { createGlyphCompiler } = await import(pathToFileURL(join(staging, 'ir/compiler.js')).href);
-    const compiler = createGlyphCompiler({
-      catalog: sourceCatalog, anatomy: { version: 1, glyphs: {} }, grid, staticIcons,
+    const { annotations, authorSources, compiler, names } = createAuthorSourceProjection({
+      author, authorSpec, catalog, grid, createGlyphCompiler,
     });
     const compiledModules = [];
     const sourceDocument = loadSymbolSource(root);
