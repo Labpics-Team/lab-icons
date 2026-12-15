@@ -27,7 +27,7 @@
 - [DesignSpec](authoring-reference.md)
 - [Expression-face](expression-face-reference.md)
 - [Совместимость](semver-policy.md)
-- [Имена](../NAMING.md)
+- [Имена](naming.md)
 
 ## Устройство
 
