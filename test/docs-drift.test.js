@@ -13,6 +13,7 @@ const reference = readFileSync(join(ROOT, 'docs/package.md'), 'utf8').replace(/\
 describe('Справка поставки', () => {
   it('отклоняет неполную или вручную дополненную справку', () => {
     expect(packageReferenceErrors(reference, pkg, contract)).toEqual([]);
+    expect(packageReferenceErrors(reference, { ...pkg, packageManager: 'pnpm@11.28.10' }, contract)).toEqual([]);
     expect(packageReferenceErrors(reference + '\nВсего семь файлов.\n', pkg, contract)).toHaveLength(1);
     expect(packageReferenceErrors('', pkg, contract)).toHaveLength(1);
   });
