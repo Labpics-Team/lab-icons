@@ -268,41 +268,32 @@ try {
   releaseModule(); await ready(); await page.unroute('**/assets/*');
   assert.equal(await page.locator('#inspector').isVisible(), false);
   assert.equal(await page.evaluate(() => document.activeElement.dataset.id), 'paw');
-  // README demonstrates DOM consumers; compile and execute the exact published
-  // blocks in a browser instead of pretending Node provides document.
-  await page.evaluate(() => {
-    for (const id of ['icon', 'microphone']) { const element = document.createElement('span'); element.id = id; document.body.append(element); }
-  });
-  const examples = parseDocumentation(await readFile(join(root, 'README.md'), 'utf8')).examples;
-  assert.equal(examples.length, 3);
-  for (const [index, source] of examples.entries()) {
+  // Check what remains on screen after running the published integration code.
+  const examples = async file => parseDocumentation(await readFile(join(root, 'docs', file), 'utf8')).examples;
+  const render = await examples('render-symbols.md');
+  const [motion] = await examples('symbol-motion.md');
+  assert.equal(render.length, 2);
+  for (const [source, targets] of [[render[0], ['icon']], [render[1], ['icon']], [motion, ['refresh', 'mic']]]) {
+    await page.evaluate(ids => {
+      for (const id of ids) {
+        const element = document.getElementById(id) ?? document.body.appendChild(document.createElement('span'));
+        element.id = id;
+        element.replaceChildren();
+      }
+    }, targets);
     const result = await build({ stdin: { contents: source, resolveDir: root }, bundle: true, format: 'esm', write: false, platform: 'browser' });
-    const mounted = await page.evaluate(async content => {
-      // Await module evaluation, not just insertion of a script tag.
-      const microphone = document.getElementById('microphone');
-      document.getElementById('icon').replaceChildren();
-      microphone.replaceChildren();
-      let sawSvg = false;
-      const recordMount = records => {
-        sawSvg ||= records.some(record => Array.from(record.addedNodes).some(node =>
-          node instanceof Element && (node.matches('svg') || node.querySelector('svg'))));
-      };
-      const observer = new MutationObserver(recordMount);
+    await page.evaluate(async content => {
       const url = URL.createObjectURL(new Blob([content], { type: 'text/javascript' }));
-      observer.observe(microphone, { childList: true, subtree: true });
       try {
         await import(url);
-        recordMount(observer.takeRecords());
-        return sawSvg;
       } finally {
-        observer.disconnect();
         URL.revokeObjectURL(url);
       }
     }, result.outputFiles[0].text);
-    if (index < 2) assert.equal(await page.locator('#icon svg').count(), 1, `README example ${index + 1} must render one SVG`);
-    else {
-      assert.ok(mounted, 'README must mount an SVG in #microphone');
-      assert.equal(await page.locator('#microphone svg').count(), 0, 'README must dispose its controller');
+    for (const id of targets) {
+      const svg = page.locator(`#${id} svg`);
+      assert.equal(await svg.count(), 1, `Expected one SVG in #${id}`);
+      assert.ok(await svg.isVisible(), `Expected a visible icon in #${id}`);
     }
   }
   assert.deepEqual(errors, []); assert.deepEqual(failed, []);
