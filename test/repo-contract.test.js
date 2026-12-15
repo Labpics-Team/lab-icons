@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { parse, stringify } from 'yaml';
 import {
-  checkoutBlocks,
   hasCanonicalVerify,
   pushTokenLinesFromRunSteps,
   releaseWorkflowErrors,
@@ -12,7 +12,8 @@ import {
 } from '../scripts/check-repo-contract.js';
 
 const PACKAGE_MANAGER = 'pnpm@11.13.1';
-const PNPM_VERSION = '11.13.1';
+const readSource = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+const packageWorkflow = readSource('.github/workflows/release-packages.yml');
 const PNPM_ACTION_SHA = '0ebf47130e4866e96fce0953f49152a61190b271';
 const CHECKOUT_ACTION_SHA = '9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0';
 const PNPM_WORKSPACE = `minimumReleaseAge: 1440
@@ -57,7 +58,7 @@ function verifyStep(mode) {
 
 function job({
   id = 'verify',
-  version = PNPM_VERSION,
+  setupInputs = '',
   actionRef = PNPM_ACTION_SHA,
   install = true,
   verify = 'direct',
@@ -73,9 +74,7 @@ function job({
           fetch-depth: 0
       - name: Setup pnpm
         uses: pnpm/action-setup@${actionRef}
-        with:
-          version: ${version}
-      - name: Install
+${setupInputs}      - name: Install
         run: ${install ? 'pnpm install --frozen-lockfile' : 'pnpm install'}
 ${verifyStep(verify)}${tail}`;
 }
@@ -149,6 +148,7 @@ function fixture({ packagePatch = {}, filesPatch = {}, existingPatch = {} } = {}
     '.github/workflows/ci.yml': workflow(),
     '.github/workflows/consumers.yml': workflow(),
     '.github/workflows/release-dist.yml': releaseWorkflow(),
+    '.github/workflows/release-packages.yml': packageWorkflow,
     ...filesPatch,
   };
   const existing = {
@@ -217,8 +217,6 @@ jobs:
     runs-on: \${{ matrix.os }}
     steps:
       - uses: pnpm/action-setup@${PNPM_ACTION_SHA}
-        with:
-          version: ${PNPM_VERSION}
       - run: pnpm install --frozen-lockfile
       - run: pnpm verify
 `;
@@ -270,12 +268,17 @@ jobs:
     ).toBe(true);
   });
 
-  it('считает packageManager единственным SSOT версии pnpm', () => {
-    const errors = fixture({ packagePatch: { packageManager: 'pnpm@11.13.2' } });
-    for (const name of ['ci', 'consumers', 'release-dist']) {
-      expect(errors.some(error => error.startsWith('.github/workflows/' + name + '.yml ') &&
-        error.includes('pnpm action обязан использовать 11.13.2'))).toBe(true);
-    }
+  it('принимает обновление pnpm только в packageManager без переписывания CI и выпуска', () => {
+    const pkg = JSON.parse(readSource('package.json'));
+    const updated = JSON.stringify({ ...pkg, packageManager: pkg.packageManager.replace(/\d+$/, n => Number(n) + 1) });
+    expect(validateRepoContract({
+      readText: path => path === 'package.json' ? updated : readSource(path),
+    })).toEqual([]);
+  });
+
+  it('не даёт devEngines подменить версию pnpm из packageManager', () => {
+    const devEngines = { packageManager: { name: 'pnpm', version: '11.x' } };
+    expect(fixture({ packagePatch: { devEngines } })).toContainEqual(expect.stringContaining('devEngines.packageManager'));
   });
 
   it('запрещает плавающий packageManager', () => {
@@ -290,13 +293,30 @@ jobs:
     );
   });
 
-  it('кусается на дрейфе версии pnpm в CI', () => {
-    const errors = fixture({
-      filesPatch: {
-        '.github/workflows/ci.yml': workflow({ jobs: [job({ version: '9.15.0' })] }),
-      },
-    });
-    expect(errors.some((error) => error.includes(`pnpm action обязан использовать ${PNPM_VERSION}`))).toBe(true);
+  it.each(['version: 11.13.1', 'version: 9.15.0', 'package_json_file: other.json'])(
+    'отвергает второй источник pnpm в workflow: %s', input => {
+      const ci = workflow({ jobs: [job({ setupInputs: `        with: { ${input} }\n` })] });
+      expect(fixture({ filesPatch: { '.github/workflows/ci.yml': ci } }))
+        .toContainEqual(expect.stringContaining('package.json#packageManager'));
+    },
+  );
+
+  it('не использует манифест с текущей ветки вместо выбранного выпуска', () => {
+    const path = '.github/workflows/release-packages.yml';
+    const release = parse(packageWorkflow);
+    release.jobs['verify-public'].steps.find(step => step.uses?.startsWith('actions/checkout@')).with.ref = 'main';
+    expect(fixture({ filesPatch: { [path]: stringify(release) } })).toContainEqual(expect.stringContaining('verify-public'));
+  });
+
+  it.each([
+    [0, 'сначала получите package.json'],
+    [2, 'установите pnpm до установки зависимостей'],
+  ])('отвергает setup вне промежутка между checkout и установкой (%i)', (index, error) => {
+    const ci = parse(workflow());
+    const steps = ci.jobs.verify.steps;
+    [steps[index], steps[1]] = [steps[1], steps[index]];
+    expect(fixture({ filesPatch: { '.github/workflows/ci.yml': stringify(ci) } }))
+      .toContainEqual(expect.stringContaining(error));
   });
 
   it('игнорирует version inputs чужих actions', () => {
@@ -420,10 +440,6 @@ jobs:
   });
 
   it('требует полную history в каждом verify job', () => {
-    expect(checkoutBlocks(job())).toEqual([{
-      ref: CHECKOUT_ACTION_SHA,
-      fetchDepth: '0',
-    }]);
     const shallow = workflow({ jobs: [job().replace('fetch-depth: 0', 'fetch-depth: 1')] });
     const errors = fixture({ filesPatch: { '.github/workflows/ci.yml': shallow } });
     expect(errors.some((error) => error.includes('fetch-depth: 0'))).toBe(true);

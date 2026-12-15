@@ -15,6 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMap, parseDocument } from 'yaml';
 import {
   validatePackageProjection,
   validateReleaseContract,
@@ -22,7 +23,7 @@ import {
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const EXACT_PNPM = /^pnpm@(\d+\.\d+\.\d+)$/;
+const EXACT_PNPM = /^pnpm@\d+\.\d+\.\d+$/;
 const PINNED_ACTION_REF = /^[0-9a-f]{40}$/;
 const CANONICAL_ENGINES = Object.freeze({ node: '>=22.14.0', pnpm: '>=11.13.1' });
 export const PUBLIC_VERIFY_RUNNER = '\${{ matrix.os }}';
@@ -57,94 +58,18 @@ function defaultReadText(root, relativePath) {
   return readFileSync(join(root, relativePath), 'utf8');
 }
 
-/**
- * Простая структурная выборка job-блоков GitHub Actions.
- *
- * Job ID по синтаксису Actions находится ровно на два пробела глубже `jobs:`.
- * Мы не пытаемся реализовать YAML-парсер: гейт проверяет репозиторный workflow,
- * а тесты фиксируют поддерживаемую структуру и не дают молча спутать nested key
- * с отдельным job.
- */
+// Шаги читает YAML; исходный текст нужен для проверки shell-команд выпуска.
 export function workflowJobBlocks(text) {
-  const lines = text.split(/\r?\n/);
-  const jobsLine = lines.findIndex((line) => /^jobs:\s*(?:#.*)?$/.test(line));
-  if (jobsLine < 0) return [];
-
-  const jobs = [];
-  let current = null;
-  for (let index = jobsLine + 1; index < lines.length; index++) {
-    const line = lines[index];
-    const trimmed = line.trim();
-    const indent = line.match(/^\s*/)?.[0].length ?? 0;
-
-    if (trimmed && !trimmed.startsWith('#') && indent === 0) break;
-
-    const header = line.match(/^  ([A-Za-z_][A-Za-z0-9_-]*):\s*(?:#.*)?$/);
-    if (header) {
-      if (current) jobs.push({ id: current.id, text: current.lines.join('\n') });
-      current = { id: header[1], lines: [line] };
-      continue;
-    }
-    if (current) current.lines.push(line);
-  }
-  if (current) jobs.push({ id: current.id, text: current.lines.join('\n') });
-  return jobs;
-}
-
-/**
- * Извлекает только блоки pnpm/action-setup. Чужие inputs с ключом `version`
- * намеренно игнорируются: общий regex по YAML создавал бы ложные срабатывания.
- */
-export function pnpmSetupBlocks(text) {
-  const lines = text.split(/\r?\n/);
-  const blocks = [];
-
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index];
-    const action = line.match(/^(\s*)(?:-\s+)?uses:\s*pnpm\/action-setup@([^\s#]+)/);
-    if (!action) continue;
-
-    const baseIndent = action[1].length;
-    let version = null;
-    for (let nextIndex = index + 1; nextIndex < lines.length; nextIndex++) {
-      const next = lines[nextIndex];
-      const trimmed = next.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-
-      const indent = next.match(/^\s*/)?.[0].length ?? 0;
-      if (trimmed.startsWith('- ') && indent <= baseIndent) break;
-
-      const versionMatch = trimmed.match(/^version:\s*['"]?([^'"\s#]+)/);
-      if (versionMatch) version = versionMatch[1];
-    }
-
-    blocks.push({ ref: action[2], version });
-  }
-
-  return blocks;
-}
-
-/** Observatory опирается на hand blobs из истории, поэтому shallow запрещён. */
-export function checkoutBlocks(text) {
-  const lines = text.split(/\r?\n/);
-  const blocks = [];
-  for (let index = 0; index < lines.length; index++) {
-    const action = lines[index].match(/^(\s*)(?:-\s+)?uses:\s*actions\/checkout@([^\s#]+)/);
-    if (!action) continue;
-    const baseIndent = action[1].length;
-    let fetchDepth = null;
-    for (let nextIndex = index + 1; nextIndex < lines.length; nextIndex++) {
-      const next = lines[nextIndex];
-      const trimmed = next.trim();
-      if (!trimmed || trimmed.startsWith('#')) continue;
-      const indent = next.match(/^\s*/)?.[0].length ?? 0;
-      if (trimmed.startsWith('- ') && indent <= baseIndent) break;
-      const match = trimmed.match(/^fetch-depth:\s*['"]?([^'"\s#]+)/);
-      if (match) fetchDepth = match[1];
-    }
-    blocks.push({ ref: action[2], fetchDepth });
-  }
-  return blocks;
+  const document = parseDocument(text);
+  if (document.errors.length) throw document.errors[0];
+  const jobs = document.get('jobs', true);
+  if (!isMap(jobs)) return [];
+  const definitions = document.toJS().jobs;
+  return jobs.items.map(({ key, value }) => ({
+    id: key.value,
+    steps: definitions[key.value]?.steps ?? [],
+    text: text.slice(key.range[0], value.range[1]),
+  }));
 }
 
 /**
@@ -212,44 +137,48 @@ export function pushTokenLinesFromRunSteps(text) {
   );
 }
 
-function pnpmJobErrors({ relativePath, job, expectedPnpmVersion }) {
+function pnpmJobErrors({ relativePath, job, setups }) {
+  const { steps } = job;
   const errors = [];
   const prefix = `${relativePath} job ${job.id}`;
-  const setups = pnpmSetupBlocks(job.text);
-  const checkouts = checkoutBlocks(job.text);
+  const checkouts = steps.filter(step => step.uses?.startsWith('actions/checkout@'));
+  const publicConsumer = relativePath === '.github/workflows/release-packages.yml' && job.id === 'verify-public';
 
   if (checkouts.length !== 1) {
     errors.push(`${prefix}: должен быть ровно один actions/checkout; найдено ${checkouts.length}`);
-  } else if (checkouts[0].fetchDepth !== '0') {
-    errors.push(
-      `${prefix}: checkout обязан иметь fetch-depth: 0 для historical-hand provenance; ` +
-        `найдено ${checkouts[0].fetchDepth ?? 'ничего'}`,
-    );
+  } else if (publicConsumer) {
+    if (checkouts[0].with?.ref !== '${{ needs.resolve.outputs.sha }}') {
+      errors.push(`${prefix}: проверяйте публичный пакет из той же ревизии, что выбрана для выпуска`);
+    }
+  } else if (String(checkouts[0].with?.['fetch-depth']) !== '0') {
+    errors.push(`${prefix}: checkout требует fetch-depth: 0 для образцов из истории`);
   }
 
   if (setups.length !== 1) {
     errors.push(`${prefix}: должен быть ровно один pnpm/action-setup; найдено ${setups.length}`);
   } else {
     const [setup] = setups;
-    if (!PINNED_ACTION_REF.test(setup.ref)) {
-      errors.push(
-        `${prefix}: pnpm/action-setup обязан быть запинен полным 40-символьным SHA; найдено ${setup.ref}`,
-      );
+    const ref = setup.uses.slice('pnpm/action-setup@'.length);
+    if (!PINNED_ACTION_REF.test(ref)) {
+      errors.push(`${prefix}: pnpm/action-setup обязан быть запинен полным 40-символьным SHA; найдено ${ref}`);
     }
-    if (expectedPnpmVersion && setup.version !== expectedPnpmVersion) {
-      errors.push(
-        `${prefix}: pnpm action обязан использовать ${expectedPnpmVersion} из packageManager; ` +
-          `найдено ${setup.version ?? 'ничего'}`,
-      );
+    if (steps.indexOf(checkouts[0]) > steps.indexOf(setup)) {
+      errors.push(`${prefix}: сначала получите package.json через checkout, затем установите pnpm`);
+    }
+    if (Object.keys(setup.with ?? {}).some(key => /^(version|package_json_file)$/i.test(key))) {
+      errors.push(`${prefix}: уберите переопределение pnpm в workflow, версию задаёт package.json#packageManager`);
     }
   }
 
-  if (!/^\s*(?:-\s+)?run:\s*pnpm install --frozen-lockfile\s*$/m.test(job.text)) {
+  const install = steps.findIndex(step => step.run?.trim() === 'pnpm install --frozen-lockfile');
+  if (install < 0) {
     errors.push(`${prefix}: зависимости обязаны ставиться через «pnpm install --frozen-lockfile»`);
+  } else if (install < steps.indexOf(setups[0])) {
+    errors.push(`${prefix}: установите pnpm до установки зависимостей`);
   }
 
-  // Измерение внешнего consumer не определяет список verify и обязано войти в CI.
-  const additionalConsumer = relativePath === '.github/workflows/consumers.yml' ||
+  // Проверки потребителей дополняют сборку, а не повторяют её целиком.
+  const additionalConsumer = publicConsumer || relativePath === '.github/workflows/consumers.yml' ||
     relativePath === '.github/workflows/ci.yml' && job.id === 'native';
   if (!additionalConsumer && !hasCanonicalVerify(job.text)) {
     errors.push(`${prefix}: полный гейт должен запускаться канонической командой «pnpm verify»`);
@@ -280,9 +209,8 @@ export function selfHostedWorkflowErrors(relativePath, text) {
   return [`${relativePath}: persistent self-hosted runner запрещён для repository code`];
 }
 
-function workflowErrors({ relativePath, text, expectedPnpmVersion }) {
+function workflowErrors({ relativePath, text, jobs }) {
   const errors = [];
-  const jobs = workflowJobBlocks(text);
   if (jobs.length === 0) {
     return [`${relativePath}: секция jobs отсутствует или не распознана`];
   }
@@ -295,20 +223,17 @@ function workflowErrors({ relativePath, text, expectedPnpmVersion }) {
     }
   }
 
-  const pnpmJobs = jobs.filter((job) => pnpmSetupBlocks(job.text).length > 0);
-  if (pnpmJobs.length === 0) {
-    errors.push(`${relativePath}: нет ни одного job с pnpm/action-setup`);
-  }
-  for (const job of pnpmJobs) {
-    errors.push(...pnpmJobErrors({ relativePath, job, expectedPnpmVersion }));
-  }
-
-  // Verify без setup в том же job — типичный ложнозелёный matrix copy.
+  let hasSetup = false;
   for (const job of jobs) {
-    if (hasCanonicalVerify(job.text) && pnpmSetupBlocks(job.text).length === 0) {
+    const setups = job.steps.filter(step => step.uses?.startsWith('pnpm/action-setup@'));
+    if (setups.length) {
+      hasSetup = true;
+      errors.push(...pnpmJobErrors({ relativePath, job, setups }));
+    } else if (hasCanonicalVerify(job.text)) {
       errors.push(`${relativePath} job ${job.id}: pnpm verify есть, но pnpm/action-setup находится не в этом job`);
     }
   }
+  if (!hasSetup) errors.push(`${relativePath}: нет ни одного job с pnpm/action-setup`);
 
   if (/^\s*(?:-\s+)?run:\s*(npm|yarn)\s+(ci|install)\b/m.test(text)) {
     errors.push(`${relativePath}: установка зависимостей разрешена только через pnpm`);
@@ -318,12 +243,11 @@ function workflowErrors({ relativePath, text, expectedPnpmVersion }) {
 }
 
 /** Release manual dispatch принимает только существующий tag package version. */
-export function releaseWorkflowErrors(text) {
+export function releaseWorkflowErrors(text, jobs = workflowJobBlocks(text)) {
   const errors = [];
   if (!/^concurrency:\r?\n  group: release-dist-\$\{\{ inputs\.tag \|\| github\.ref_name \}\}\r?\n  cancel-in-progress: false$/m.test(text)) {
     errors.push('.github/workflows/release-dist.yml: публикации одного source tag должны иметь общий concurrency без отмены');
   }
-  const jobs = workflowJobBlocks(text);
   const owner = jobs.length === 1 && jobs[0].id === 'release-dist' ? jobs[0].text : '';
   if (jobs.length !== 1 || jobs[0]?.id !== 'release-dist') {
     errors.push(
@@ -416,13 +340,15 @@ export function validateRepoContract({
     errors.push(`release/contract.json: не читается как JSON (${error.message})`);
   }
 
-  const packageManagerMatch = EXACT_PNPM.exec(String(pkg.packageManager ?? ''));
-  if (!packageManagerMatch) {
+  if (typeof pkg.packageManager !== 'string' || !EXACT_PNPM.test(pkg.packageManager)) {
     errors.push(
       `package.json: packageManager обязан быть точной версией вида pnpm@X.Y.Z; найдено ${String(pkg.packageManager)}`,
     );
   }
 
+  if (pkg.devEngines?.packageManager?.name === 'pnpm' && pkg.devEngines.packageManager.version) {
+    errors.push('Уберите devEngines.packageManager: pnpm/action-setup выберет его вместо packageManager');
+  }
   if (pkg.engines?.node !== CANONICAL_ENGINES.node) {
     errors.push(
       `package.json: engines.node обязан быть ${CANONICAL_ENGINES.node}; ` +
@@ -503,18 +429,15 @@ export function validateRepoContract({
     }
   }
 
-  const expectedPnpmVersion = packageManagerMatch?.[1] ?? null;
-  for (const relativePath of ['.github/workflows/ci.yml', '.github/workflows/consumers.yml', '.github/workflows/release-dist.yml']) {
-    let text;
+  for (const name of ['ci', 'consumers', 'release-dist', 'release-packages']) {
+    const relativePath = `.github/workflows/${name}.yml`;
     try {
-      text = readText(relativePath);
+      const text = readText(relativePath);
+      const jobs = workflowJobBlocks(text);
+      errors.push(...workflowErrors({ relativePath, text, jobs }));
+      if (name === 'release-dist') errors.push(...releaseWorkflowErrors(text, jobs));
     } catch (error) {
       errors.push(`${relativePath}: не читается (${error.message})`);
-      continue;
-    }
-    errors.push(...workflowErrors({ relativePath, text, expectedPnpmVersion }));
-    if (relativePath === '.github/workflows/release-dist.yml') {
-      errors.push(...releaseWorkflowErrors(text));
     }
   }
 

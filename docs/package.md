@@ -27,7 +27,8 @@ pnpm add @labpics/icons
 
 ## Среда разработки
 
-Менеджер пакетов: `pnpm@11.13.1`.
+Версию pnpm задаёт `packageManager` в [package.json](../package.json).
+С установленным Corepack запустите в корне проекта `corepack pnpm install --frozen-lockfile`.
 
 | Среда | Ограничение |
 |---|---|
