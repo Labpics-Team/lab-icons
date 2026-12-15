@@ -1,9 +1,8 @@
 # Состояния и движение символов
 
-Неподвижный символ подключается через `symbols/<id>`. Он содержит только свои
-оптические данные, части и жесты. Переключение между разными символами подключается
-отдельно через `states/<family>`: обычный импорт `volume-high` не загружает остальные
-уровни громкости. Оба объекта принимают одинаковые `size`, `weight`, `opsz`, `variant`.
+Для поворота стрелки достаточно `symbols/reload`. Для переключения микрофона
+между двумя рисунками нужен `states/microphone`. Оба варианта поддерживают
+`size`, `weight`, `opsz` и `variant`. Установите `@labpics/motion` вместе с `@labpics/icons`.
 
 ```js
 import * as motion from '@labpics/motion';
@@ -11,16 +10,18 @@ import reload from '@labpics/icons/symbols/reload';
 import microphone from '@labpics/icons/states/microphone';
 import { createSymbolMotion } from '@labpics/icons/motion';
 
+const refreshButton = document.querySelector('#refresh');
+const micButton = document.querySelector('#mic');
 const icons = createSymbolMotion(motion);
 const refresh = icons.mount(refreshButton, reload, { size: 20, weight: 500 });
 const mic = icons.mount(micButton, microphone, { size: 20, state: 'on' });
 
 refresh.effect('cycle');
 mic.setState('off');
-// При удалении соответствующей кнопки:
-refresh.dispose();
-mic.dispose();
 ```
+
+При удалении кнопки вызовите `refresh.dispose()` или `mic.dispose()`
+для соответствующей иконки.
 
 `mount` добавляет один декоративный SVG. Название действия принадлежит кнопке.
 `set(options, transition)` заменяет свойства, `setState(state, transition)` сохраняет

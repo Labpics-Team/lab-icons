@@ -1,41 +1,40 @@
 # Документация Lab Icons
 
-Начните с [примера в README](../README.md#начало-работы) и
-[установки пакета](package.md#установка).
+[Установите пакет](package.md#установка) и [вставьте SVG](render-symbols.md).
 
 ## Выполнение задач
 
-[Показать и настроить символ](render-symbols.md): авторский SVG, оптический вес и размер.
-[Состояния и движение](symbol-motion.md): прерывание, жесты, календарь и общий числовой renderer.
-[Каталог](catalog.md): поиск, предпросмотр, копирование и экспорт.
-[Compose](../native/compose/README.md): тот же корпус и оптика в Kotlin Multiplatform.
-[Экспорт в Lottie](lottie.md): авторские контуры и семантический жест в отдельном JSON.
-[Смена знака с общей оболочкой](status-circle.md): авторские состояния и прерываемый replacement через публичный motion contract.
-[Микрофон и видимость](source-states.md): независимые авторские on/off рисунки, прерываемая замена и точные отказы геометрии.
-[Ширина микрофона](prepared-body-width.md): плавное оптическое сужение корпуса при неподвижной опоре и оболочке.
-[Движение стрелок](prepared-clock-hands.md): авторская поза, ход времени, обратное движение и прерывание.
-[Смена выражения](expression-face.md): авторские контуры рта, неподвижные глаза и оболочка.
-[Создать собственный символ](authoring.md): DesignSpec → GlyphIR → SVG через публичный authoring-модуль.
-[Обновление авторского корпуса](agent-workflow.md): read-only снимок Figma, визуальное ревью и миграция состава семейств.
-[Сборка и релиз](build-release.md): проверка исходников, упаковка и публикация.
+- [Показать и настроить символ](render-symbols.md)
+- [Состояния и движение](symbol-motion.md)
+- [Собрать и открыть каталог](catalog.md)
+- [Compose](../native/compose/README.md)
+- [Экспорт в Lottie](lottie.md)
+- [Смена статуса внутри круга](status-circle.md)
+- [Микрофон и видимость](source-states.md)
+- [Ширина микрофона](prepared-body-width.md)
+- [Движение стрелок](prepared-clock-hands.md)
+- [Смена выражения](expression-face.md)
+- [Создать собственный символ](authoring.md)
+- [Обновить иконки из Figma](agent-workflow.md)
+- [Сборка и релиз](build-release.md)
 
 ## Справка
 
-[Поставка пакета](package.md): требования к среде, точки входа и состав артефакта.
-[Ранний GlyphIR API](symbol-modules.md): сохранённые glyph/capabilities, provenance и ограничения этой поверхности.
-[Возможности вариантов](capabilities.md): доступные модели, оси, части и жесты.
-[Анатомия](anatomy.md): единицы и связь деклараций с геометрией.
-[DesignSpec](authoring-reference.md): примитивы, ссылки, ограничения и точные отказы авторской грамматики.
-[Expression-face](expression-face-reference.md): состояния, IDs частей, варианты и отказы.
-[Совместимость](semver-policy.md): классы изменений публичного API.
-[Имена](../NAMING.md): идентификаторы глифов и производные имена.
+- [Поставка пакета](package.md)
+- [Прежний API GlyphIR](symbol-modules.md)
+- [Возможности вариантов](capabilities.md)
+- [Анатомия](anatomy.md)
+- [DesignSpec](authoring-reference.md)
+- [Expression-face](expression-face-reference.md)
+- [Совместимость](semver-policy.md)
+- [Имена](../NAMING.md)
 
 ## Устройство
 
-[Геометрия](foundations.md): оптика и ограничения конструкции.
-[Анатомическая модель](anatomy-model.md): геометрия и смысловые части.
-[Грамматика](grammar.md): общие правила начертания.
-[Жизненный цикл](lifecycle.md): создание, приёмка и доступные возможности.
-[Параметрическая модель и CSS](parametric-vs-css.md): выбор способа изменения формы.
+- [Геометрия](foundations.md)
+- [Анатомическая модель](anatomy-model.md)
+- [Грамматика](grammar.md)
+- [Жизненный цикл](lifecycle.md)
+- [Параметрическая модель и CSS](parametric-vs-css.md)
 
-[Состояние подтверждения](confirmation.md): отдельная авторская отметка, неподвижная оболочка и точный отказ Filled-контрформы.
+- [Состояние подтверждения](confirmation.md)

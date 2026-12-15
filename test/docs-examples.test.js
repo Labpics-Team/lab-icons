@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 function javascriptExamples(markdown) {
   const { examples } = parseDocumentation(markdown);
   if (examples.length === 0 || examples.some((source) => !source.trim())) {
-    throw new Error('в README отсутствует содержательный JavaScript-пример');
+    throw new Error('в документе отсутствует содержательный JavaScript-пример');
   }
   return examples;
 }
@@ -22,15 +22,14 @@ function runExample(source) {
   });
 }
 
-describe('Примеры README', () => {
-  it('собирает каждый браузерный JS-блок через публичный пакет после сборки', () => {
-    const examples = javascriptExamples(readFileSync(new URL('../README.md', import.meta.url), 'utf8'));
+describe('Подключение иконок', () => {
+  it.each(['render-symbols.md', 'symbol-motion.md'])('собирает JS из %s через публичный пакет', file => {
+    const examples = javascriptExamples(readFileSync(new URL(`../docs/${file}`, import.meta.url), 'utf8'));
     for (const example of examples) {
       const result = buildSync({ stdin: { contents: example, resolveDir: root },
         bundle: true, platform: 'browser', format: 'esm', write: false });
       expect(result.outputFiles[0].text.length).toBeGreaterThan(0);
     }
-    // Исполнение этих же блоков в настоящем DOM входит в catalog:check.
   });
 
   it('сообщает об отсутствующем экспорте при исполнении примера', () => {
