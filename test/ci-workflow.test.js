@@ -4,21 +4,19 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { parse, stringify } from 'yaml';
+import { parse } from 'yaml';
 
 const directory = fileURLToPath(new URL('../.github/workflows/', import.meta.url));
-const sources = () => new Map(readdirSync(directory)
+const workflows = new Map(readdirSync(directory)
   .filter((name) => /\.ya?ml$/.test(name))
-  .map((name) => [name, readFileSync(join(directory, name), 'utf8')]));
+  .map((name) => [name, parse(readFileSync(join(directory, name), 'utf8'))]));
 const events = (value) => typeof value === 'string' ? [value]
   : Array.isArray(value) ? value : Object.keys(value);
 const candidateEvents = new Set(['pull_request', 'pull_request_target', 'merge_group']);
 // Поддерживаемые версии и платформы задаёт workflow. Контракт проверяет,
 // что каждая объявленная комбинация обязательна и входит в общий результат.
-const matrix = parse(sources().get('ci.yml')).jobs.verify.strategy.matrix.include;
-// Одно условие: bash 3.2 на macOS не прерывает скрипт по set -e на упавшем [[ ]] в середине.
-const gateCommand = `set -euo pipefail
-[[ "$MATRIX_RESULT" == 'success' && "$SECURITY_RESULT" == 'success' && "$BENCHMARK_RESULT" == 'success' && "$NATIVE_RESULT" == 'success' ]]`;
+const ci = workflows.get('ci.yml');
+const matrix = ci.jobs.verify.strategy.matrix.include;
 // Шаг сканирования одинаков во всех репозиториях; меняются только runner, имя job и место в итоге.
 const securityCommand = [
   'set -euo pipefail',
@@ -117,7 +115,7 @@ const stubs = {
 };
 
 function runSecurityStep({ findings = [], accepted, candidate = {}, env = {}, crash = 0, realChecksum = false }) {
-  const commands = parse(sources().get('ci.yml')).jobs.security.steps.filter((step) => step.run);
+  const commands = ci.jobs.security.steps.filter((step) => step.run);
   expect(commands).toHaveLength(1);
   const root = mkdtempSync(join(tmpdir(), 'lab-icons-security-'));
   try {
@@ -189,14 +187,13 @@ function assertBiteStep(step, spec) {
 
 const withoutLabel = ({ name, ...fields }) => fields;
 
-function assertNativeGraph(files) {
-  const workflows = new Map([...files].map(([name, source]) => [name, parse(source)]));
-  const candidates = [...workflows]
+function assertNativeGraph(graph) {
+  const candidates = [...graph]
     .filter(([, workflow]) => events(workflow.on).some((event) => candidateEvents.has(event)))
     .map(([name]) => name).sort();
   expect(candidates).toEqual(['ci.yml']);
-  expect(files.has('ci-gate.yml')).toBe(false);
-  const workflow = workflows.get('ci.yml');
+  expect(graph.has('ci-gate.yml')).toBe(false);
+  const workflow = graph.get('ci.yml');
   expect(workflow.on).toEqual({ push: { branches: ['main'] }, pull_request: null, merge_group: null });
   expect(workflow.permissions).toEqual({ contents: 'read' });
   expect(workflow.defaults).toBeUndefined();
@@ -262,13 +259,13 @@ function assertNativeGraph(files) {
       NATIVE_RESULT: '${{ needs.native.result }}',
     },
     shell: 'bash',
-    run: `${gateCommand}\n`,
+    run: expect.any(String),
   });
 }
 
 describe('нативный итог CI', () => {
   it('пакет в CI и повторные измерения запускают один и тот же Chromium-сценарий', () => {
-    const workflow = parse(sources().get('consumers.yml'));
+    const workflow = workflows.get('consumers.yml');
     expect(workflow.on).toEqual({ workflow_call: null, workflow_dispatch: null });
     expect(workflow.permissions).toEqual({ contents: 'read' });
     const job = workflow.jobs.benchmark;
@@ -282,7 +279,7 @@ describe('нативный итог CI', () => {
   });
 
   it('покрывает каждую платформу единственным required check', () => {
-    assertNativeGraph(sources());
+    assertNativeGraph(workflows);
   });
 
   it.each([
@@ -361,55 +358,49 @@ describe('нативный итог CI', () => {
       const step = w.jobs.security.steps[1];
       step.run = step.run.replace('unset "${!TRIVY_@}"\n', '');
     }],
-    ['пустой успех', (w) => { w.jobs.required.steps[0].run = 'true\n'; }],
     ['пропуск shell итога', (w) => { w.jobs.required.steps[0].if = false; }],
     ['игнорирование shell итога', (w) => { w.jobs.required.steps[0]['continue-on-error'] = true; }],
     ['лишние права итога', (w) => { w.jobs.required.permissions = { actions: 'read' }; }],
   ])('отвергает изменение: %s', (_, mutate) => {
-    const files = sources();
-    assertNativeGraph(files);
-    const workflow = parse(files.get('ci.yml'));
+    const workflow = structuredClone(ci);
     mutate(workflow);
     // Мутация, которая ничего не поменяла, ничего и не доказывает.
-    expect(workflow).not.toEqual(parse(files.get('ci.yml')));
-    files.set('ci.yml', stringify(workflow));
-    expect(() => assertNativeGraph(files)).toThrow();
+    expect(workflow).not.toEqual(ci);
+    expect(() => assertNativeGraph(new Map(workflows).set('ci.yml', workflow))).toThrow();
   });
 
   it.each([{ trigger: 'pull_request' }, { trigger: ['merge_group'] }, { trigger: { pull_request_target: null } }])(
     'новый кандидатский workflow требует явного включения в граф: %j', ({ trigger }) => {
-      const files = sources();
-      assertNativeGraph(files);
-      files.set('new-check.yaml', stringify({ on: trigger, jobs: {} }));
-      expect(() => assertNativeGraph(files)).toThrow();
+      const graph = new Map(workflows).set('new-check.yaml', { on: trigger, jobs: {} });
+      expect(() => assertNativeGraph(graph)).toThrow();
     },
   );
 
-  it('исполняет shell итога и принимает только реальный success', () => {
-    const workflow = parse(sources().get('ci.yml'));
-    const gate = workflow.jobs.required.steps[0];
-    expect(gate.env).toEqual({
-      MATRIX_RESULT: '${{ needs.verify.result }}',
-      SECURITY_RESULT: '${{ needs.security.result }}',
-      BENCHMARK_RESULT: '${{ needs.benchmark.result }}',
-      NATIVE_RESULT: '${{ needs.native.result }}',
-    });
-    expect(gate.shell).toBe('bash');
+  const gate = ci.jobs.required.steps[0];
+  function assertResults(run) {
     const bash = process.platform === 'win32'
       ? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git/bin/bash.exe') : 'bash';
-    for (const key of Object.keys(gate.env)) {
-      for (const result of ['success', 'failure', 'cancelled', 'skipped', 'neutral', 'pending', '', undefined]) {
-        const env = { ...process.env, ...Object.fromEntries(Object.keys(gate.env).map(key => [key, 'success'])) };
-        delete env[key];
-        if (result !== undefined) env[key] = result;
-        const actual = spawnSync(bash, ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', gate.run], {
-          env, encoding: 'utf8', timeout: 60_000,
-        });
-        expect(actual.error).toBeUndefined();
-        expect(actual.status === 0, `${key}=${JSON.stringify(result)}: ${actual.stderr}`).toBe(result === 'success');
+    const keys = Object.keys(gate.env);
+    const success = Object.fromEntries(keys.map((key) => [key, 'success']));
+    function check(results, expected) {
+      const actual = spawnSync(bash, ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', run], {
+        env: { ...process.env, ...results }, encoding: 'utf8', timeout: 60_000,
+      });
+      expect(actual.error).toBeUndefined();
+      expect(actual.signal).toBeNull();
+      expect(actual.status === 0, `${JSON.stringify(results)}: ${actual.stderr}`).toBe(expected);
+    }
+
+    check(success, true);
+    for (const key of keys) {
+      for (const result of ['failure', 'cancelled', 'skipped', 'neutral', 'pending', '', undefined]) {
+        check({ ...success, [key]: result }, false);
       }
     }
-  });
+  }
+
+  it('исполняет shell итога и принимает только общий успех', () => assertResults(gate.run));
+  it('отвергает пустой успех', () => expect(() => assertResults('true')).toThrow());
 });
 
 // Шаг security исполняется только на Linux runner, поэтому и его поведение проверяется на Linux.
