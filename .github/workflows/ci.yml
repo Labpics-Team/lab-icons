@@ -246,8 +246,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$REUSED" == 'true' ]]; then
-            [[ "$EVENT" == 'push' && "$REUSE_RESULT" == 'success' ]]
-            [[ "$MATRIX_RESULT" == 'skipped' && "$SECURITY_RESULT" == 'skipped' && "$BENCHMARK_RESULT" == 'skipped' && "$NATIVE_RESULT" == 'skipped' ]]
+            [[ "$EVENT" == 'push' && "$REUSE_RESULT" == 'success' &&
+              "$MATRIX_RESULT" == 'skipped' && "$SECURITY_RESULT" == 'skipped' && "$BENCHMARK_RESULT" == 'skipped' && "$NATIVE_RESULT" == 'skipped' ]]
           else
             [[ "$MATRIX_RESULT" == 'success' && "$SECURITY_RESULT" == 'success' && "$BENCHMARK_RESULT" == 'success' && "$NATIVE_RESULT" == 'success' ]]
           fi

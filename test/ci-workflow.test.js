@@ -16,9 +16,13 @@ const candidateEvents = new Set(['pull_request', 'pull_request_target', 'merge_g
 // Поддерживаемые версии и платформы задаёт workflow. Контракт проверяет,
 // что каждая объявленная комбинация обязательна и входит в общий результат.
 const matrix = parse(sources().get('ci.yml')).jobs.verify.strategy.matrix.include;
-// Одно условие: bash 3.2 на macOS не прерывает скрипт по set -e на упавшем [[ ]] в середине.
-const gateCommand = `set -euo pipefail
-[[ "$MATRIX_RESULT" == 'success' && "$SECURITY_RESULT" == 'success' && "$BENCHMARK_RESULT" == 'success' && "$NATIVE_RESULT" == 'success' ]]`;
+const fullChecks = {
+  MATRIX_RESULT: '${{ needs.verify.result }}',
+  SECURITY_RESULT: '${{ needs.security.result }}',
+  BENCHMARK_RESULT: '${{ needs.benchmark.result }}',
+  NATIVE_RESULT: '${{ needs.native.result }}',
+};
+const queueCondition = "${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}";
 // Шаг сканирования одинаков во всех репозиториях; меняются только runner, имя job и место в итоге.
 const securityCommand = [
   'set -euo pipefail',
@@ -200,10 +204,21 @@ function assertNativeGraph(files) {
   expect(workflow.on).toEqual({ push: { branches: ['main'] }, pull_request: null, merge_group: null });
   expect(workflow.permissions).toEqual({ contents: 'read' });
   expect(workflow.defaults).toBeUndefined();
-  expect(Object.keys(workflow.jobs).sort()).toEqual(['benchmark', 'native', 'required', 'security', 'verify']);
+  expect(Object.keys(workflow.jobs).sort()).toEqual(['benchmark', 'native', 'required', 'reuse', 'security', 'verify']);
   const verify = workflow.jobs.verify;
   expect(verify['runs-on']).toBe('${{ matrix.os }}');
-  expect(verify.if).toBeUndefined();
+  const reuse = workflow.jobs.reuse;
+  expect(reuse.if).toBe("github.event_name == 'push'");
+  expect(reuse.permissions).toEqual({ contents: 'read', actions: 'read' });
+  expect(reuse.outputs).toEqual({ verified: '${{ steps.queue.outputs.verified }}' });
+  const probe = reuse.steps.find(step => step.id === 'queue');
+  expect(probe.env.BEFORE).toBe('${{ github.event.before }}');
+  expect(probe.run).toBe('node scripts/resolve-release-source.mjs --queue');
+  for (const id of ['verify', 'benchmark', 'native', 'security']) {
+    expect(workflow.jobs[id].needs).toBe('reuse');
+    expect(workflow.jobs[id].if).toBe(queueCondition);
+    expect(workflow.jobs[id]['continue-on-error']).toBeUndefined();
+  }
   expect(verify['continue-on-error']).toBeUndefined();
   expect(verify.permissions).toBeUndefined();
   expect(verify.defaults).toBeUndefined();
@@ -233,6 +248,8 @@ function assertNativeGraph(files) {
   expect(security).toEqual({
     'runs-on': 'ubuntu-latest',
     'timeout-minutes': 15,
+    needs: 'reuse',
+    if: queueCondition,
     steps: [
       {
         uses: verify.steps.find((step) => step.uses?.startsWith('actions/checkout@')).uses,
@@ -241,9 +258,8 @@ function assertNativeGraph(files) {
       { run: securityCommand },
     ],
   });
-  expect(withoutLabel(workflow.jobs.benchmark)).toEqual({ uses: './.github/workflows/consumers.yml' });
+  expect(withoutLabel(workflow.jobs.benchmark)).toEqual({ needs: 'reuse', if: queueCondition, uses: './.github/workflows/consumers.yml' });
   expect(workflow.jobs.native['runs-on']).toBe('macos-latest');
-  expect(workflow.jobs.native.if).toBeUndefined();
   expect(workflow.jobs.native['continue-on-error']).toBeUndefined();
   const gate = workflow.jobs.required;
   expect(gate.name).toBe('CI');
@@ -254,15 +270,15 @@ function assertNativeGraph(files) {
   expect(gate['continue-on-error']).toBeUndefined();
   expect(gate.defaults).toBeUndefined();
   expect(gate.steps).toHaveLength(1);
-  expect(withoutLabel(gate.steps[0])).toEqual({
-    env: {
-      MATRIX_RESULT: '${{ needs.verify.result }}',
-      SECURITY_RESULT: '${{ needs.security.result }}',
-      BENCHMARK_RESULT: '${{ needs.benchmark.result }}',
-      NATIVE_RESULT: '${{ needs.native.result }}',
-    },
-    shell: 'bash',
-    run: `${gateCommand}\n`,
+  const step = gate.steps[0];
+  expect(step.if).toBeUndefined();
+  expect(step['continue-on-error']).toBeUndefined();
+  expect(step.shell).toBe('bash');
+  expect(step.env).toEqual({
+    ...fullChecks,
+    REUSED: '${{ needs.reuse.outputs.verified }}',
+    REUSE_RESULT: '${{ needs.reuse.result }}',
+    EVENT: '${{ github.event_name }}',
   });
 }
 
@@ -361,7 +377,9 @@ describe('нативный итог CI', () => {
       const step = w.jobs.security.steps[1];
       step.run = step.run.replace('unset "${!TRIVY_@}"\n', '');
     }],
-    ['пустой успех', (w) => { w.jobs.required.steps[0].run = 'true\n'; }],
+    ['проба очереди запускается на PR', (w) => { delete w.jobs.reuse.if; }],
+    ['проверки могут миновать пробу', (w) => { delete w.jobs.verify.needs; }],
+    ['проба принимает другой parent', (w) => { w.jobs.reuse.steps[1].env.BEFORE = 'different'; }],
     ['пропуск shell итога', (w) => { w.jobs.required.steps[0].if = false; }],
     ['игнорирование shell итога', (w) => { w.jobs.required.steps[0]['continue-on-error'] = true; }],
     ['лишние права итога', (w) => { w.jobs.required.permissions = { actions: 'read' }; }],
@@ -385,30 +403,39 @@ describe('нативный итог CI', () => {
     },
   );
 
-  it('исполняет shell итога и принимает только реальный success', () => {
-    const workflow = parse(sources().get('ci.yml'));
-    const gate = workflow.jobs.required.steps[0];
-    expect(gate.env).toEqual({
-      MATRIX_RESULT: '${{ needs.verify.result }}',
-      SECURITY_RESULT: '${{ needs.security.result }}',
-      BENCHMARK_RESULT: '${{ needs.benchmark.result }}',
-      NATIVE_RESULT: '${{ needs.native.result }}',
-    });
-    expect(gate.shell).toBe('bash');
+  it('исполняет CI gate: reuse только на main push, иначе обязателен полный результат', () => {
+    const gate = parse(sources().get('ci.yml')).jobs.required.steps[0];
     const bash = process.platform === 'win32'
       ? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git/bin/bash.exe') : 'bash';
-    for (const key of Object.keys(gate.env)) {
-      for (const result of ['success', 'failure', 'cancelled', 'skipped', 'neutral', 'pending', '', undefined]) {
-        const env = { ...process.env, ...Object.fromEntries(Object.keys(gate.env).map(key => [key, 'success'])) };
-        delete env[key];
-        if (result !== undefined) env[key] = result;
-        const actual = spawnSync(bash, ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', gate.run], {
-          env, encoding: 'utf8', timeout: 60_000,
-        });
-        expect(actual.error).toBeUndefined();
-        expect(actual.status === 0, `${key}=${JSON.stringify(result)}: ${actual.stderr}`).toBe(result === 'success');
-      }
+    const keys = Object.keys(fullChecks);
+    const rows = value => Object.fromEntries(keys.map(key => [key, value]));
+    const full = { ...rows('success'), EVENT: 'push', REUSED: 'false', REUSE_RESULT: 'success' };
+    const reused = { ...rows('skipped'), EVENT: 'push', REUSED: 'true', REUSE_RESULT: 'success' };
+    const run = (env, script = gate.run) => {
+      const actual = spawnSync(bash, ['--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', script], {
+        env: { ...process.env, ...env }, encoding: 'utf8', timeout: 60_000,
+      });
+      expect(actual.error).toBeUndefined();
+      return actual.status === 0;
+    };
+    expect(run(full)).toBe(true);
+    expect(run({ ...full, REUSED: '' })).toBe(true);
+    expect(run(reused)).toBe(true);
+    for (const event of ['pull_request', 'merge_group']) {
+      expect(run({ ...full, EVENT: event, REUSED: '', REUSE_RESULT: 'skipped' })).toBe(true);
+      expect(run({ ...reused, EVENT: event })).toBe(false);
     }
+    for (const key of keys) {
+      for (const result of ['failure', 'cancelled', 'skipped', 'neutral', 'pending', '']) {
+        expect(run({ ...full, [key]: result }), `${key}=${result}`).toBe(false);
+      }
+      expect(run({ ...reused, [key]: 'success' })).toBe(false);
+    }
+    expect(run({ ...reused, REUSE_RESULT: 'failure' })).toBe(false);
+    expect(run({ ...reused, REUSED: 'false' })).toBe(false);
+    const rejected = { ...full, BENCHMARK_RESULT: 'failure' };
+    expect(run(rejected)).toBe(false);
+    expect(run(rejected, 'true')).toBe(true);
   });
 });
 
