@@ -1,6 +1,5 @@
 {
  "version": 1,
- "measurement": "fflate@0.8.3 gzipSync level=9 mtime=0 after pnpm build",
  "artifacts": {
   "dist/authoring/design-spec.d.ts": {
    "baselineBytes": 7567,

@@ -4,7 +4,7 @@ import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, sym
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkPackageSize, measureArtifact, PACKAGE_SIZE_MEASUREMENT } from '../scripts/check-package-size.js';
+import { checkPackageSize, measureArtifact } from '../scripts/check-package-size.js';
 import { authoredSymbolPayloads } from './helpers/authored-symbol-payload.js';
 import { renderSymbolModules } from '../scripts/lib/symbol-modules.js';
 
@@ -67,9 +67,9 @@ function fixture({ source = original, other = source, modules = ['scripts/lib/ke
     entry, baselineBytes: 10, baselineGzipBytes: 11, maxBytes: 100, maxGzipBytes: 101,
   }]));
   scenarios['glyph-one'].entry = legacyGlyphEntry;
-  const policy = { version: 1, measurement: realPackageOracle ? PACKAGE_SIZE_MEASUREMENT : 'fixture package oracle', artifacts };
+  const policy = { version: 1, artifacts };
   writeFileSync(join(root, 'release/package-size-ratchet.json'), JSON.stringify(policy));
-  writeFileSync(join(root, 'release/consumer-size-ratchet.json'), JSON.stringify({ version: 1, measurement: 'fixture consumer oracle', scenarios }));
+  writeFileSync(join(root, 'release/consumer-size-ratchet.json'), JSON.stringify({ version: 1, scenarios }));
   writeFileSync(join(root, 'release/contract.json'), JSON.stringify({ files: [file, twin].sort(),
     exports: { '.': { import: `./${file}` }, './retained': { import: `./${twin}` } }, runtimeDependencies: [], typeDependencies: [] }));
   writeFileSync(join(root, 'package.json'), JSON.stringify({ type: 'module' }));

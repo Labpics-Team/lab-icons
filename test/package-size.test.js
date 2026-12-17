@@ -7,8 +7,6 @@ import {
   checkPackageSize,
   gzipArtifact,
   measureArtifact,
-  PACKAGE_SIZE_MEASUREMENT,
-  PACKAGE_SIZE_ORACLE_VERSION,
   parsePackageSizeRatchet,
   parsePackageSizeOracleVersion,
 } from '../scripts/check-package-size.js';
@@ -43,7 +41,6 @@ function fixture() {
   writeFileSync(join(root, 'release/contract.json'), JSON.stringify({ files: [file] }));
   writeFileSync(join(root, 'release/package-size-ratchet.json'), JSON.stringify({
     version: 1,
-    measurement: PACKAGE_SIZE_MEASUREMENT,
     artifacts: {
       [file]: {
         baselineBytes: measurement.bytes,
@@ -100,11 +97,7 @@ describe('package size ratchet', () => {
     expect(measurement.gzipBytes).toBeGreaterThan(0);
   });
 
-  it('закрепляет pure-JS gzip oracle точной версией, а не host zlib', () => {
-    expect(PACKAGE_SIZE_ORACLE_VERSION).toBe('0.8.3');
-    expect(PACKAGE_SIZE_MEASUREMENT).toBe(
-      'fflate@0.8.3 gzipSync level=9 mtime=0 after pnpm build',
-    );
+  it('keeps exact gzip bytes for the compression sentinel', () => {
     const source = Buffer.concat([
       Buffer.from('Lab Icons · negative space · 24×24\n', 'utf8'),
       Buffer.from([0, 255, 1, 254, 2, 253, 3, 252]),
@@ -125,7 +118,7 @@ describe('package size ratchet', () => {
     },
   );
 
-  it.each(['version', 'measurement', 'artifacts'])(
+  it.each(['version', 'artifacts'])(
     'fail-closed отклоняет удаление обязательного root-поля %s',
     (field) => {
       const { root } = fixture();

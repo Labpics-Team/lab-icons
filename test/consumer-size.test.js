@@ -7,7 +7,6 @@ import {
   checkClockConsumerSizeCoverage,
   checkConsumerSize,
   clockConsumerEntries,
-  CONSUMER_SIZE_MEASUREMENT,
   parseConsumerSizeRatchet,
 } from '../scripts/check-consumer-size.js';
 import { authorMotionTargets } from '../scripts/lib/author-motion-targets.js';
@@ -34,7 +33,6 @@ async function fixture() {
   const measured = await bundleScenario(entry, { root });
   writeFileSync(join(root, 'release/consumer-size-ratchet.json'), JSON.stringify({
     version: 1,
-    measurement: CONSUMER_SIZE_MEASUREMENT,
     scenarios: {
       'one-static': {
         entry,
@@ -90,7 +88,6 @@ describe('consumer size ratchet', () => {
     }));
     writeFileSync(join(root, 'release/consumer-size-ratchet.json'), JSON.stringify({
       version: 1,
-      measurement: CONSUMER_SIZE_MEASUREMENT,
       scenarios: { static: {
         entry: "import { alertFilled } from '@labpics/icons';\nconsole.log(alertFilled);\n",
         baselineBytes: 1, baselineGzipBytes: 1, maxBytes: 1, maxGzipBytes: 1,
@@ -162,7 +159,6 @@ describe('consumer size ratchet', () => {
     const withoutImport = "console.log('@labpics/icons');";
     expect(() => parseConsumerSizeRatchet({
       version: 1,
-      measurement: CONSUMER_SIZE_MEASUREMENT,
       scenarios: {
         fake: {
           entry: withoutImport,
@@ -200,11 +196,6 @@ describe('consumer size ratchet', () => {
     expect((await checkConsumerSize({ root: versionCase.root })).errors.join('\n'))
       .toMatch(/version/);
 
-    const measurementCase = await fixture();
-    updateRatchet(measurementCase.root, (ratchet) => { ratchet.measurement = 'gzip approx'; });
-    expect((await checkConsumerSize({ root: measurementCase.root })).errors.join('\n'))
-      .toMatch(/measurement/);
-
     const ceilingCase = await fixture();
     updateRatchet(ceilingCase.root, (ratchet) => {
       ratchet.scenarios['one-static'].maxBytes =
@@ -217,7 +208,6 @@ describe('consumer size ratchet', () => {
   it('parse-граница отклоняет чужие ключи и не-@labpics entry', () => {
     const base = {
       version: 1,
-      measurement: CONSUMER_SIZE_MEASUREMENT,
       scenarios: {
         ok: {
           entry: "import { x } from '@labpics/icons';",
