@@ -61,8 +61,21 @@ function checkedRun(identity, { event, before }, api) {
   const artifacts = inventory(api(base + '/runs/' + selected.id + '/artifacts?per_page=100', true), 'artifacts');
   const outputs = { ci_run_id: String(selected.id) };
   const names = roles.map(role => 'lab-icons-' + role + '-' + sha);
-  // A successful push that reused the queue does not upload a second copy.
   if (event === 'push' && !artifacts.some(artifact => names.includes(artifact.name))) {
+    // A deleted full-push archive set must not look like a push that skipped building.
+    const jobs = inventory(api(base + '/runs/' + selected.id + '/attempts/'
+      + selected.run_attempt + '/jobs?per_page=100', true), 'jobs');
+    const finishedAs = (name, result) => {
+      const found = jobs.filter(job => job.name === name);
+      return found.length === 1 && found[0].conclusion === result;
+    };
+    // CI passes the reuse branch only if every heavy dependency skipped; use the
+    // stable native/security job names rather than the expanded matrix names.
+    assert(jobs.every(job => job.run_id === selected.id && job.run_attempt === selected.run_attempt
+        && job.head_sha === sha && job.status === 'completed')
+      && finishedAs('CI', 'success') && finishedAs('Reuse the exact merge queue result', 'success')
+      && finishedAs('Installed Compose icons', 'skipped') && finishedAs('Dependency and source security', 'skipped'),
+    'Missing CI artifacts: latest exact main CI did not prove queue reuse');
     confirm();
     return null;
   }

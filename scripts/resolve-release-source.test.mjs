@@ -21,6 +21,12 @@ function fixture() {
   }));
   const pages = [{ total_count: 2, workflow_runs: [older] }, { total_count: 2, workflow_runs: [latest] }];
   const current = structuredClone(latest);
+  const jobs = ['CI', 'Reuse the exact merge queue result', 'Installed Compose icons',
+    'Dependency and source security'].map((name, i) => ({
+    id: 200 + i, run_id: latest.id, run_attempt: latest.run_attempt, head_sha: sha,
+    name, status: 'completed', conclusion: 'success',
+  }));
+  const reused = () => { jobs[2].conclusion = jobs[3].conclusion = 'skipped'; };
   let rereads = 0;
   const api = (path, paginate) => {
     if (path.includes('/workflows/ci.yml/runs?')) {
@@ -30,6 +36,10 @@ function fixture() {
     if (path.endsWith('/runs/22')) {
       rereads++;
       return current;
+    }
+    if (path.endsWith('/runs/22/attempts/1/jobs?per_page=100')) {
+      assert(paginate);
+      return [{ total_count: jobs.length, jobs }];
     }
     if (path.endsWith('/runs/22/artifacts?per_page=100')) {
       assert(paginate);
@@ -43,7 +53,7 @@ function fixture() {
     if (args[0] === 'show') return JSON.stringify({ version: '0.4.0' });
     throw Error('unexpected git read');
   };
-  return { latest, older, artifacts, pages, current, api, git, get rereads() { return rereads; },
+  return { latest, older, artifacts, pages, current, api, git, jobs, reused, get rereads() { return rereads; },
     resolve: () => resolveReleaseSource(identity, { api, git }) };
 }
 
@@ -123,6 +133,8 @@ test('ordinary protected push may reuse all immutable artifacts for its exact qu
   // A regular push keeps its qualified archive. A successful reused push has none.
   assert.equal(q.resolve().ci_run_id, '22');
   q.f.artifacts.length = 0;
+  assert.throws(q.resolve, /did not prove queue reuse/);
+  q.f.reused();
   assert.deepEqual(q.resolve(), { sha, version: '0.4.0', ...q.qualify() });
 });
 
@@ -160,7 +172,26 @@ test('a missing, expired or foreign queue artifact cannot authorize reuse or rel
     mutate(q);
     assert.throws(q.qualify);
     q.f.artifacts.length = 0;
-    assert.throws(q.resolve);
+    q.f.reused();
+    assert.throws(q.resolve, /Missing or ambiguous CI artifact|Unavailable or foreign CI artifact/);
+  }
+});
+
+test('empty push inventory is not proof of reuse without exact-attempt jobs', () => {
+  for (const mutate of [
+    f => { f.jobs[0].status = 'in_progress'; },
+    f => { f.jobs[1].conclusion = 'skipped'; },
+    f => { f.jobs[2].run_attempt++; },
+    f => { f.jobs[3].head_sha = 'c'.repeat(40); },
+    f => { f.jobs[2].run_id = 24; },
+    f => { f.jobs.pop(); },
+    f => { f.jobs.push({ ...f.jobs[2], id: 300 }); },
+  ]) {
+    const q = queued();
+    q.f.artifacts.length = 0;
+    q.f.reused();
+    mutate(q.f);
+    assert.throws(q.resolve, /did not prove queue reuse/);
   }
 });
 
