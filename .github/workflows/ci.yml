@@ -15,7 +15,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  reuse:
+    name: Reuse the exact merge queue result
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      verified: ${{ steps.queue.outputs.verified }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: queue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: node scripts/resolve-release-source.mjs --queue
+
   verify:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     name: Icon geometry and package compatibility (${{ matrix.os }}, Node ${{ matrix.node }})
     # Публичный код выполняется в стандартных изолированных GitHub-hosted runners.
     runs-on: ${{ matrix.os }}
@@ -104,6 +127,8 @@ jobs:
   # Уязвимости зависимостей, ошибки конфигурации и секреты в дереве кандидата.
   # Исключение — только запись в .trivyignore.yaml; уязвимость с исправлением блокирует всегда.
   security:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     name: Dependency and source security
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -138,9 +163,13 @@ jobs:
           scan --scanners secret --secret-config "$dir/secret.yaml" "${accepted[@]}"
 
   benchmark:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     uses: ./.github/workflows/consumers.yml
 
   native:
+    needs: reuse
+    if: ${{ !cancelled() && needs.reuse.outputs.verified != 'true' }}
     name: Installed Compose icons
     runs-on: macos-latest
     timeout-minutes: 45
@@ -199,13 +228,16 @@ jobs:
   required:
     name: CI
     if: ${{ !cancelled() }}
-    needs: [verify, security, benchmark, native]
+    needs: [reuse, verify, security, benchmark, native]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions: {}
     steps:
       - name: Require all icon checks to pass
         env:
+          REUSED: ${{ needs.reuse.outputs.verified }}
+          REUSE_RESULT: ${{ needs.reuse.result }}
+          EVENT: ${{ github.event_name }}
           MATRIX_RESULT: ${{ needs.verify.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
           BENCHMARK_RESULT: ${{ needs.benchmark.result }}
@@ -213,4 +245,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$MATRIX_RESULT" == 'success' && "$SECURITY_RESULT" == 'success' && "$BENCHMARK_RESULT" == 'success' && "$NATIVE_RESULT" == 'success' ]]
+          if [[ "$REUSED" == 'true' ]]; then
+            [[ "$EVENT" == 'push' && "$REUSE_RESULT" == 'success' ]]
+            [[ "$MATRIX_RESULT" == 'skipped' && "$SECURITY_RESULT" == 'skipped' && "$BENCHMARK_RESULT" == 'skipped' && "$NATIVE_RESULT" == 'skipped' ]]
+          else
+            [[ "$MATRIX_RESULT" == 'success' && "$SECURITY_RESULT" == 'success' && "$BENCHMARK_RESULT" == 'success' && "$NATIVE_RESULT" == 'success' ]]
+          fi
