@@ -26,7 +26,7 @@ export const PACKAGE_SIZE_MEASUREMENT =
   `fflate@${PACKAGE_SIZE_ORACLE_VERSION} gzipSync level=9 mtime=0 after pnpm build`;
 
 const SAFE_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-const ROOT_FIELDS = ['artifacts', 'measurement', 'version'];
+const ROOT_FIELDS = ['artifacts', 'version'];
 const REQUIRED_ARTIFACT_FIELDS = [
   'allowedModules',
   'baselineBytes',
@@ -101,11 +101,6 @@ export function parsePackageSizeRatchet(value) {
   if (value.version !== 1) {
     throw new TypeError(`package size ratchet.version обязан быть 1; найдено ${String(value.version)}`);
   }
-  if (value.measurement !== PACKAGE_SIZE_MEASUREMENT) {
-    throw new TypeError(
-      `package size ratchet.measurement обязан быть «${PACKAGE_SIZE_MEASUREMENT}»`,
-    );
-  }
   if (!isRecord(value.artifacts) || Object.keys(value.artifacts).length === 0) {
     throw new TypeError('package size ratchet.artifacts обязан быть непустым объектом');
   }
@@ -164,7 +159,6 @@ export function parsePackageSizeRatchet(value) {
   }
   return Object.freeze({
     version: 1,
-    measurement: PACKAGE_SIZE_MEASUREMENT,
     artifacts: Object.freeze(artifacts),
   });
 }

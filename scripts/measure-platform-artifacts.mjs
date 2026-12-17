@@ -266,8 +266,8 @@ const report = {
   lockfileSha256: createHash('sha256').update(readFileSync(join(root, 'pnpm-lock.yaml'))).digest('hex'),
   artifacts: artifactMeasurements, consumers: consumerMeasurements, retiredArtifacts,
   candidatePolicies: {
-    package: { version: 1, measurement: PACKAGE_SIZE_MEASUREMENT, artifacts },
-    consumer: { version: 1, measurement: CONSUMER_SIZE_MEASUREMENT, scenarios },
+    package: { version: 1, artifacts },
+    consumer: { version: 1, scenarios },
   },
   policyViolations,
 };
