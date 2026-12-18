@@ -24,7 +24,7 @@ let position = 0;
 let colorChanged = false;
 let detailOpener: HTMLElement | undefined;
 const modules = new Map<string, Promise<IconSymbol>>();
-const duration = 1000;
+const transitionDuration = 1000;
 const labels: Record<string, string> = {
   left: 'Влево', right: 'Вправо', up: 'Вверх', down: 'Вниз', normal: 'Обычное', unread: 'Новое', off: 'Выключено', on: 'Включено',
   high: 'Высокая', middle: 'Средняя', low: 'Низкая', quiet: 'Тихо', mute: 'Без звука', date: 'Дата', today: 'Сегодня', clear: 'Пустой', grid: 'Сетка',
@@ -100,7 +100,7 @@ function code() {
   const animation = select('animation').value;
   const target = `const element = document.querySelector('#icon');\nelement.style.color = '${input('color').value}';\n`;
   if (animation) return `import icon from '@labpics/icons/${path}';\nimport { createSymbolMotion } from '@labpics/icons/motion';\nimport * as motion from '@labpics/motion';\n\n${target}const view = createSymbolMotion(motion).mount(element, icon, ${serializedOptions(animation === 'transition' && previous ? previous : options)});\n` +
-    (animation === 'transition' ? `view.set(${serializedOptions(options)}, { duration: ${duration} });` : `view.effect('${animation}', { duration: ${duration} });`) + '\n// При удалении элемента: view.dispose();';
+    (animation === 'transition' ? `view.set(${serializedOptions(options)}, { duration: ${transitionDuration} });` : `view.effect('${animation}');`) + '\n// При удалении элемента: view.dispose();';
   return `import icon from '@labpics/icons/${path}';\nimport { renderIcon } from '@labpics/icons/render';\n\n${target}element.innerHTML = renderIcon(icon, ${serializedOptions(options)});`;
 }
 function updateDetail() {
@@ -169,7 +169,9 @@ function prepareClip() {
   const animation = select('animation').value;
   const reducedMotion = input('reduce-motion').checked || preference.matches;
   mounted.set(animation === 'transition' && previous ? previous : options, { duration: 0 });
-  clip = animation === 'transition' ? mounted.set(options, { duration, reducedMotion }) : mounted.effect(animation, { duration, reducedMotion });
+  clip = animation === 'transition'
+    ? mounted.set(options, { duration: transitionDuration, reducedMotion })
+    : mounted.effect(animation, { reducedMotion });
   clip.pause();
 }
 function ensureClip() {
@@ -179,7 +181,8 @@ function ensureClip() {
 }
 function seek(value: number) {
   ensureClip();
-  clip?.seek(value * duration); progress(value);
+  if (clip) clip.seek(value * clip.duration);
+  progress(value);
 }
 function play(reverse = false) {
   if (!mounted || !select('animation').value) return;
@@ -192,7 +195,8 @@ function play(reverse = false) {
   // timing before choosing an immediate endpoint or creating a driver.
   ensureClip();
   if (!clip) return;
-  if (clip.duration === 0) {
+  const duration = clip.duration;
+  if (duration === 0) {
     if (reverse) {
       mounted.set(select('animation').value === 'transition' && previous ? previous : options, { duration: 0 });
       if (select('animation').value !== 'transition') mounted.effect(select('animation').value, { to: 0, duration: 0, reducedMotion: true });
@@ -240,8 +244,8 @@ async function exportFile() {
     }
     const { exportLottie, packDotLottie } = await import('@labpics/icons/lottie');
     const playback = captured.animation === 'transition' && captured.previous
-      ? { transition: { from: captured.previous, to: captured.options }, duration }
-      : captured.animation ? { gesture: captured.animation, duration } : {};
+      ? { transition: { from: captured.previous, to: captured.options }, duration: transitionDuration }
+      : captured.animation ? { gesture: captured.animation } : {};
     const result = exportLottie(captured.symbol, { ...captured.options, color: captured.color, ...playback });
     if (!result.ok) { message('export-status', 'Это движение пока нельзя сохранить в выбранном формате. SVG текущего состояния доступен.'); return; }
     if (captured.format === 'dotlottie') download(packDotLottie(result.animation), 'application/zip', `${captured.id}.lottie`);
