@@ -236,19 +236,6 @@ function download(content: string | Uint8Array, type: string, filename: string) 
   const link = document.createElement('a'); link.href = url; link.download = filename; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
-async function svgForExport(svg: string): Promise<string> {
-  const references = /(\sid="|url\(#)(lab-icon-[^")]+)/g;
-  const ids = new Map<string, number>();
-  // The preview reuses IDs as its pose changes. A file must own its mask.
-  const canonical = svg.replace(references, (_, start: string, id: string) => {
-    if (!ids.has(id)) ids.set(id, ids.size);
-    return start + 'lab-icon-' + ids.get(id);
-  });
-  if (!ids.size) return svg;
-  const { sha256Hex } = await import('../src/ir/sha256.js');
-  const scope = sha256Hex(canonical).slice(0, 20);
-  return canonical.replace(references, (_, start: string, id: string) => start + id + '-' + scope);
-}
 async function exportFile() {
   if (!symbol) return;
   const captured = { symbol, options: { ...options }, transitionFrom, animation: select('animation').value,
@@ -258,7 +245,8 @@ async function exportFile() {
   try {
     if (captured.format === 'svg') {
       const svg = (captured.frame ?? renderIcon(captured.symbol, captured.options)).replaceAll('currentColor', captured.color);
-      download(await svgForExport(svg), 'image/svg+xml', `${captured.id}.svg`); return;
+      const { svgForExport } = await import('./svg-export.js');
+      download(svgForExport(svg), 'image/svg+xml', `${captured.id}.svg`); return;
     }
     const { exportLottie, packDotLottie } = await import('@labpics/icons/lottie');
     const playback = captured.animation === 'transition' && captured.transitionFrom

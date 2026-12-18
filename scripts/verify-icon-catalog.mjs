@@ -318,6 +318,29 @@ try {
   const manifest = JSON.parse(new TextDecoder().decode(dot['manifest.json']));
   assert.equal(manifest.version, '2');
   assert(dot[`a/${manifest.animations[0].id}.json`]);
+  await page.goto(`${base}/?icon=reload`); await ready();
+  await change('size', 16); await change('weight', 500);
+  await page.locator('#animation').selectOption('cycle');
+  await change('progress', .61);
+  const escapedPose = (await download('svg')).bytes.toString();
+  await change('progress', 1);
+  const settledPose = (await download('svg')).bytes.toString();
+  const snapshots = await page.evaluate(async frames => {
+    return Promise.all(frames.map(async frame => {
+      const image = new Image();
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(frame);
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth * 5; canvas.height = image.naturalHeight * 5;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const left = ctx.getImageData(0, 0, 10, canvas.height).data;
+      return { size: [image.naturalWidth, image.naturalHeight],
+        ink: left.some((sample, index) => index % 4 === 3 && sample > 128) };
+    }));
+  }, [escapedPose, settledPose]);
+  assert.deepEqual(snapshots[0], { size: [18, 16], ink: true }, 'A standalone SVG must keep the ink left of the original viewport at the selected scale');
+  assert.deepEqual(snapshots[1].size, [16, 16], 'A settled pose needs no empty export margins');
   await page.goto(`${base}/?icon=time`); await ready();
   await page.locator('#animation').selectOption('advance');
   await page.locator('#reduce-motion').check();
