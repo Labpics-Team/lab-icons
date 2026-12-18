@@ -7,7 +7,7 @@ import {
 } from '../src/ir/index.js';
 
 describe('capability and design contract', () => {
-  it('publishes one machine-readable boundary for intake, promotion, and export targets', () => {
+  it('describes the actual source geometry and export capabilities', () => {
     expect(iconDesignContract).toMatchObject({
       version: 1,
       canvas: { viewBox: [0, 0, 24, 24], declarationUnits: 'fraction-of-canvas' },
@@ -22,11 +22,6 @@ describe('capability and design contract', () => {
         glyphIr: 'supported',
         lottie: 'not-exported',
         sfSymbols: 'not-exported',
-      },
-      agent: {
-        proposalCommand: 'pnpm validate:proposal',
-        promotionCommand: 'pnpm import:figma --write',
-        finalGate: 'pnpm verify',
       },
     });
     expect(Object.isFrozen(iconDesignContract)).toBe(true);

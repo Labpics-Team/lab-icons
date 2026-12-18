@@ -84,11 +84,7 @@ export interface IconDesignContract {
     readonly lottie: 'not-exported';
     readonly sfSymbols: 'not-exported';
   }>;
-  readonly agent: Readonly<{
-    readonly proposalCommand: 'pnpm validate:proposal';
-    readonly promotionCommand: 'pnpm import:figma --write';
-    readonly finalGate: 'pnpm verify';
-  }>;
+  readonly agent: Readonly<{ readonly finalGate: 'pnpm verify' }>;
 }
 
 interface SourcePartContract {
@@ -302,11 +298,7 @@ export function createGlyphCompilerSession({ catalog: catalogJson, anatomy: anat
       lottie: 'not-exported',
       sfSymbols: 'not-exported',
     }),
-    agent: Object.freeze({
-      proposalCommand: 'pnpm validate:proposal',
-      promotionCommand: 'pnpm import:figma --write',
-      finalGate: 'pnpm verify',
-    }),
+    agent: Object.freeze({ finalGate: 'pnpm verify' }),
   });
 
   return Object.freeze({ catalog, anatomy, grid, staticIcons, candidateGlyphs, registeredCandidateVariants,
