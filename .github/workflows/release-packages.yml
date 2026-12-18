@@ -21,6 +21,7 @@ jobs:
       compose_artifact: ${{ steps.source.outputs.compose_artifact }}
       npm_artifact: ${{ steps.source.outputs.npm_artifact }}
       catalog_artifact: ${{ steps.source.outputs.catalog_artifact }}
+      dist_npm_artifact: ${{ steps.dist.outcome == 'success' && steps.dist.outputs.artifact-id || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +31,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/resolve-release-source.mjs
+      - name: Fetch the qualified archive for git installation
+        id: npm
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.source.outputs.ci_run_id }}
+          artifact-ids: ${{ steps.source.outputs.npm_artifact }}
+          path: ${{ runner.temp }}/icons-dist-npm
+          digest-mismatch: error
+      - name: Hand off the same archive inside this release run
+        id: dist
+        if: steps.npm.outcome == 'success'
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: icons-dist-npm-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/icons-dist-npm/package.tgz
+            ${{ runner.temp }}/icons-dist-npm/source.json
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
 
   publish:
     needs: resolve
@@ -91,6 +117,7 @@ jobs:
     uses: ./.github/workflows/release-dist.yml
     with:
       tag: v${{ needs.resolve.outputs.version }}
+      verified_npm_artifact: ${{ needs.resolve.outputs.dist_npm_artifact }}
 
   npm:
     needs: [resolve, publish]

@@ -19,6 +19,9 @@ on:
       tag:
         type: string
         required: true
+      verified_npm_artifact:
+        type: string
+        required: false
 
 # Единственное необходимое расширенное право — push братского тега.
 permissions:
@@ -61,8 +64,38 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: node scripts/check-release-ref.js source "$RELEASE_TAG"
 
-      # Единственный канонический список сборки, геометрических гейтов и тестов.
+      - name: Download the qualified archive from this run
+        id: npm
+        if: inputs.verified_npm_artifact != ''
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ inputs.verified_npm_artifact }}
+          path: ${{ runner.temp }}/icons-dist-npm
+          digest-mismatch: error
+
+      - name: Use the verified installation bytes
+        if: steps.npm.outcome == 'success'
+        env:
+          NPM_ARTIFACT: ${{ runner.temp }}/icons-dist-npm
+        run: |
+          set -euo pipefail
+          node --input-type=module - "$NPM_ARTIFACT" <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          import { readNpmArtifact } from './scripts/publish-npm.mjs';
+          const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+          const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+          readNpmArtifact(process.argv[2], version, sha);
+          NODE
+          mkdir dist
+          tar -xzf "$NPM_ARTIFACT/package.tgz" -C dist --strip-components=2 package/dist
+          pnpm check:security
+
+      # A standalone tag or unavailable archive still uses the full release gate.
       - name: Verify release source
+        if: steps.npm.outcome != 'success'
         run: pnpm verify
 
       - name: Build and push <tag>-dist
