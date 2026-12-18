@@ -1,6 +1,29 @@
 {
  "version": 1,
  "artifacts": {
+  "dist/authoring/compose.d.ts": {
+   "baselineBytes": 583,
+   "baselineGzipBytes": 344,
+   "maxBytes": 583,
+   "maxGzipBytes": 344,
+   "allowedModules": [],
+   "forbiddenNeedles": [
+    "sourceMappingURL"
+   ]
+  },
+  "dist/authoring/compose.js": {
+   "baselineBytes": 5653,
+   "baselineGzipBytes": 2630,
+   "maxBytes": 5852,
+   "maxGzipBytes": 2671,
+   "allowedModules": [
+    "src/authoring/compose.ts",
+    "src/authoring/kotlin.js"
+   ],
+   "forbiddenNeedles": [
+    "sourceMappingURL"
+   ]
+  },
   "dist/authoring/design-spec.d.ts": {
    "baselineBytes": 7567,
    "baselineGzipBytes": 2132,
@@ -32,8 +55,8 @@
    ]
   },
   "dist/authoring/index.js": {
-   "baselineBytes": 50102,
-   "baselineGzipBytes": 19337,
+   "baselineBytes": 49801,
+   "baselineGzipBytes": 19279,
    "maxBytes": 70596,
    "maxGzipBytes": 19674,
    "allowedModules": [
@@ -244,8 +267,8 @@
    ]
   },
   "dist/export/lottie.js": {
-   "baselineBytes": 28235,
-   "baselineGzipBytes": 12719,
+   "baselineBytes": 28173,
+   "baselineGzipBytes": 12673,
    "maxBytes": 39655,
    "maxGzipBytes": 14626,
    "allowedModules": [
@@ -7723,8 +7746,8 @@
    ]
   },
   "dist/motion/index.js": {
-   "baselineBytes": 33051,
-   "baselineGzipBytes": 11729,
+   "baselineBytes": 32782,
+   "baselineGzipBytes": 11719,
    "maxBytes": 33051,
    "maxGzipBytes": 11729,
    "allowedModules": [

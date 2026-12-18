@@ -10,7 +10,7 @@ import type { DesignSpecGlyphProvenance, GlyphIR, GlyphPart } from '../ir/glyph-
 import { assembleGlyphSvg } from '../ir/svg-assembly.js';
 import { sha256Hex } from '../ir/sha256.js';
 // @ts-ignore — существующий zero-IO geometry owner пока JS-only.
-import { _canonicalPoint, _negativeSpaceConstraint, buildConstructivePrimitive } from '../core/glyph-operators.js';
+import { _canonicalPoint, _deepFreeze, _negativeSpaceConstraint, buildConstructivePrimitive } from '../core/glyph-operators.js';
 // @ts-expect-error — существующий zero-IO geometry owner пока JS-only.
 import { genSuperellipse, topologySignature as computeTopologySignature } from '../core/anatomy-gen.js';
 // @ts-expect-error — существующий exact geometry utility пока JS-only.
@@ -69,13 +69,8 @@ const NEGATIVE_SPACE_MEASUREMENTS = [
   'ink-bounds-to-canvas', 'axis-aligned-group-bounds-separation',
 ] as const;
 
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
-  }
-  return value;
-}
+/** @internal */
+export const deepFreeze = _deepFreeze as <T>(value: T) => T;
 
 export const designSpecContract = deepFreeze({
   schema: 'labpics.design-spec/1',

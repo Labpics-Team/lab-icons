@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
 import { unzipSync } from 'fflate';
+import clockSymbol from '@labpics/icons/symbols/time';
+import notification from '@labpics/icons/symbols/notifications-unread';
 import { parseDocumentation } from './lib/docs-markdown.js';
 
 function playbackFinished(end) {
@@ -30,6 +32,8 @@ async function verifyPlaybackBoundaries(browser, base) {
       node.value = String(value); node.dispatchEvent(new Event('input', { bubbles: true }));
     }, value);
     const click = id => page.locator(`#${id}`).evaluate(node => node.click());
+    const advanceDuration = clockSymbol.semantics.variants.outline.effects.advance.duration;
+    const halfAdvance = advanceDuration / 2;
     const start = await geometry();
     await scrub(0.5);
     const middle = await geometry();
@@ -38,7 +42,7 @@ async function verifyPlaybackBoundaries(browser, base) {
       await scrub(0.5);
       // Clock schedules integer-ms frames. Start 0.1 ms after the integer tick
       // so the last pre-completion frame is inside the range's rounding window.
-      const alignment = await page.evaluate(() => (16 - (performance.now() + 500) % 16) % 16);
+      const alignment = await page.evaluate(half => (16 - (performance.now() + half) % 16) % 16, halfAdvance);
       await page.clock.runFor(alignment);
       await page.locator(`#${id}`).evaluate(node => {
         const now = performance.now.bind(performance);
@@ -46,7 +50,7 @@ async function verifyPlaybackBoundaries(browser, base) {
         try { node.click(); }
         finally { Object.defineProperty(performance, 'now', { configurable: true, value: now }); }
       });
-      await page.clock.runFor(500);
+      await page.clock.runFor(halfAdvance);
       assert.equal(await page.locator('#progress').inputValue(), String(end));
       assert.equal(await page.evaluate(playbackFinished, end), false, 'A rounded range endpoint is not playback completion');
     }
@@ -72,7 +76,7 @@ async function verifyPlaybackBoundaries(browser, base) {
     assert.equal(await geometry(), middle, 'Scrubbing back from a completed clip must restore the midpoint');
     await scrub(1);
     await click('reverse');
-    await page.clock.runFor(1016);
+    await page.clock.runFor(advanceDuration + 16);
     assert.equal(await page.evaluate(playbackFinished, 0), true);
     assert.equal(await geometry(), start, 'Reverse from the completed endpoint must restore the starting pose');
 
@@ -162,16 +166,24 @@ try {
     return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) };
   }
   async function copiedCode() {
+    const expected = await page.locator('#import-code').textContent();
     await page.locator('#copy').click();
-    await page.waitForFunction(() => document.querySelector('#copy-status').textContent === 'Скопировано');
-    return page.evaluate(() => navigator.clipboard.readText());
+    await page.waitForFunction(async code => await navigator.clipboard.readText() === code, expected);
+    return expected;
   }
   async function runSnippet(source) {
     await page.evaluate(() => { window.__copiedView?.dispose(); document.querySelector('#icon')?.remove(); const element = document.createElement('span'); element.id = 'icon'; document.body.append(element); });
-    const result = await build({ stdin: { contents: source, resolveDir: root }, bundle: true, format: 'esm', write: false, platform: 'browser' });
-    await page.addScriptTag({ type: 'module', content: result.outputFiles[0].text });
-    await page.waitForFunction(() => !!document.querySelector('#icon svg'));
+    await importExample(source);
+    assert.equal(await page.locator('#icon svg').count(), 1);
     assert.equal(await page.locator('#icon').evaluate(node => getComputedStyle(node).color), 'rgb(201, 53, 84)');
+  }
+  async function importExample(source) {
+    const result = await build({ stdin: { contents: source, resolveDir: root }, bundle: true, format: 'esm', write: false, platform: 'browser' });
+    await page.evaluate(async content => {
+      const url = URL.createObjectURL(new Blob([content], { type: 'text/javascript' }));
+      try { await import(url); }
+      finally { URL.revokeObjectURL(url); }
+    }, result.outputFiles[0].text);
   }
   await page.goto(`${base}/?icon=time`);
   await ready();
@@ -187,41 +199,199 @@ try {
   await page.locator('#theme').click();
   await page.screenshot({ path: join(output, 'dark.png') });
   await page.locator('#theme').click();
-  await change('color', '#c93554');
   await page.locator('#animation').selectOption('');
+  const optics = await page.evaluate(() => {
+    const grid = document.querySelector('#grid');
+    const observer = new MutationObserver(() => {});
+    observer.observe(grid, { attributes: true, attributeFilter: ['aria-pressed'], subtree: true });
+    const replace = history.replaceState;
+    let navigations = 0;
+    history.replaceState = function (...args) { navigations++; return replace.apply(this, args); };
+    try {
+      const weight = document.querySelector('#weight'), original = weight.value;
+      const weights = ['500', original].map(value => {
+        weight.value = value;
+        weight.dispatchEvent(new Event('input', { bubbles: true }));
+        return document.querySelector('#weight-value').textContent;
+      });
+      return { weights, navigations, selectionChanges: observer.takeRecords().length };
+    } finally { history.replaceState = replace; observer.disconnect(); }
+  });
+  assert.deepEqual(optics, { weights: ['500', '400'], navigations: 0, selectionChanges: 0 });
+  const themedCode = await copiedCode();
+  await page.evaluate(() => {
+    const app = document.body.appendChild(document.createElement('span'));
+    app.id = 'themed-app'; app.style.color = '#102d72';
+    const icon = app.appendChild(document.createElement('span')); icon.id = 'icon';
+  });
+  await importExample(themedCode);
+  const paintedColor = () => page.locator('#icon svg').evaluate(svg => getComputedStyle(svg).color);
+  assert.equal(await paintedColor(), 'rgb(16, 45, 114)', 'Copied SVG must inherit the app color by default');
+  await page.locator('#themed-app').evaluate(app => { app.style.color = '#f1dd74'; });
+  assert.equal(await paintedColor(), 'rgb(241, 221, 116)', 'Changing the app theme must recolor the same symbol');
+  await page.locator('#themed-app').evaluate(app => app.remove());
+  await change('color', '#c93554');
+  assert.equal(await page.locator('#animation').inputValue(), '', 'Editing optics must not turn a static export into motion');
   await runSnippet(await copiedCode());
   assert.equal(await page.locator('#icon svg').getAttribute('width'), '24');
   assert(await page.locator('#icon svg path').count() > 0);
-  await page.locator('#animation').selectOption('advance');
-  await runSnippet((await copiedCode()) + '\nwindow.__copiedView = view;');
-  await page.evaluate(() => { window.__copiedView.dispose(); document.querySelector('#icon').remove(); });
-  await change('progress', 0);
-  const start = await geometry();
-  await change('progress', 0.5);
-  assert.notEqual(await geometry(), start, 'Scrubbing did not change the symbol');
-  await page.locator('#play').click();
-  await page.waitForFunction(() => Number(document.querySelector('#progress').value) > .5);
-  await page.locator('#play').click();
-  assert.equal(await page.locator('#play-label').textContent(), 'Воспроизвести');
-  await page.locator('#reverse').click();
-  await page.waitForFunction(playbackFinished, 0);
-  assert.equal(await geometry(), start, 'Reverse did not restore the starting pose');
-  const svg = await download('svg');
-  assert.equal(svg.name, 'time.svg'); assert.match(svg.bytes.toString(), /<svg/); assert.match(svg.bytes.toString(), /#c93554/);
+  const staticFile = await download('lottie');
+  const staticLottie = JSON.parse(staticFile.bytes);
+  assert.equal(staticFile.name, 'time.json');
+  assert(staticLottie.layers.length > 0, 'A static export must still contain the symbol');
+  assert.equal(staticLottie.op - staticLottie.ip, 1, 'No motion exports one frame');
+  const staticArchive = await download('dotlottie');
+  assert.equal(staticArchive.name, 'time.lottie');
+  const archiveFiles = unzipSync(staticArchive.bytes);
+  const animationId = JSON.parse(Buffer.from(archiveFiles['manifest.json'])).animations[0].id;
+  assert.deepEqual(JSON.parse(Buffer.from(archiveFiles[`a/${animationId}.json`])), staticLottie);
+  await page.locator('#animation').selectOption('transition');
+  await change('weight', '560');
+  const transition = JSON.parse((await download('lottie')).bytes);
+  assert.equal(transition.meta.labIcons.gesture, null, 'The chosen transition must not become a gesture');
+  assert.equal(transition.meta.labIcons.terminalFrame, transition.fr, 'A chosen optical transition still uses the catalogue’s one-second timeline');
+  const transitionLayers = [...transition.layers, ...transition.assets.flatMap(asset => asset.layers)];
+  assert(transition.op > transition.ip + 1 && transitionLayers.some(layer => layer.shapes?.some(shape => shape.ty === 'sh' && shape.ks.a === 1)),
+    'Choosing a transition must export the changing optical geometry');
+  await page.reload(); await ready();
+  const reopened = JSON.parse((await download('lottie')).bytes);
+  assert.equal(reopened.op - reopened.ip, 1, 'Reopening without a transition to replay must export one frame');
+  await page.clock.install({ time: new Date('2026-11-19T00:00:00Z') });
+  await page.goto(`${base}/?icon=notifications-unread`); await ready();
+  await change('size', 16);
+  await change('color', '#c93554');
+  await page.locator('#animation').selectOption('ring');
+  const snippet = await copiedCode();
   const lottie = JSON.parse((await download('lottie')).bytes);
-  assert(lottie.layers.length && lottie.op > lottie.ip, 'Lottie has no animated layers');
+  const ringDuration = notification.semantics.variants.outline.effects.ring.duration;
+  assert.equal(lottie.meta.labIcons.terminalFrame, ringDuration * lottie.fr / 1000, 'The downloaded bell must use its authored tempo');
+  const clapper = root => page.locator(`${root} svg`).evaluate(svg => {
+    const bounds = svg.getBoundingClientRect();
+    return (svg.querySelector('[data-part="notification-clapper"]').getBoundingClientRect().x - bounds.x) * 16 / bounds.width;
+  });
+  const rest = await clapper('#stage');
+  await change('progress', .2);
+  const previewShift = (await clapper('#stage')) - rest;
+  const svg = await download('svg');
+  assert.equal(svg.name, 'notifications-unread.svg'); assert.match(svg.bytes.toString(), /<svg/); assert.match(svg.bytes.toString(), /#c93554/);
+  await page.addScriptTag({ path: fileURLToPath(import.meta.resolve('lottie-web/build/player/lottie.min.js')) });
+  const fileShifts = await page.evaluate(async animationData => {
+    const container = document.body.appendChild(document.createElement('span'));
+    container.style.cssText = 'display:block;width:16px;height:16px';
+    const player = window.lottie.loadAnimation({ container, renderer: 'svg', loop: false, autoplay: false, animationData });
+    try {
+      await new Promise((resolve, reject) => {
+        player.addEventListener('DOMLoaded', resolve);
+        player.addEventListener('data_failed', () => reject(new Error('Downloaded Lottie did not load')));
+      });
+      const xs = () => [...container.querySelectorAll('svg path')].map(path => path.getBoundingClientRect().x);
+      const before = xs();
+      player.goToAndStop(.2 * animationData.meta.labIcons.terminalFrame, true);
+      return xs().map((x, i) => x - before[i]).filter(dx => Math.abs(dx) > .01);
+    } finally { player.destroy(); container.remove(); }
+  }, lottie);
+  assert(previewShift > 0 && fileShifts.length === 1 && Math.abs(fileShifts[0] - previewShift) < .02,
+    'At its first swing only the clapper should move, by the same amount in preview and downloaded Lottie');
+  await change('weight', 560);
+  assert.equal(await page.locator('#progress').inputValue(), '0.2', 'Tailoring the weight must keep the chosen gesture frame');
+  const tailoredFrame = (await download('svg')).bytes;
+  await change('progress', .2);
+  assert.deepEqual((await download('svg')).bytes, tailoredFrame, 'Download must keep the tailored frame without asking the user to seek again');
+  assert.notDeepEqual(tailoredFrame, svg.bytes, 'The saved frame must use the new weight');
+  await change('weight', 400);
+  await page.clock.pauseAt(new Date('2026-11-19T00:01:00Z'));
+  await change('progress', 0);
+  await runSnippet(snippet + '\nwindow.__copiedView = view;');
+  const copiedRest = await clapper('#icon');
+  await page.locator('#play').evaluate(button => button.click());
+  const early = Math.ceil(ringDuration / 5 + 16);
+  await page.clock.runFor(early);
+  assert(await clapper('#icon') > copiedRest && await clapper('#stage') > rest, 'Both the copied example and preview must visibly ring');
+  await page.clock.runFor(Math.ceil(ringDuration * 1.2) - early);
+  assert.equal(await page.evaluate(playbackFinished, 1), true, 'Preview must complete at the authored tempo');
+  assert.equal(await clapper('#stage'), rest);
+  assert.equal(await clapper('#icon'), copiedRest, 'The copied example must already have settled at the authored tempo');
+  await page.evaluate(() => { window.__copiedView.dispose(); document.querySelector('#icon').remove(); });
+  await page.clock.resume();
   const dot = unzipSync((await download('dotlottie')).bytes);
   assert(dot['manifest.json']);
   const manifest = JSON.parse(new TextDecoder().decode(dot['manifest.json']));
   assert.equal(manifest.version, '2');
   assert(dot[`a/${manifest.animations[0].id}.json`]);
+  await page.goto(`${base}/?icon=reload`); await ready();
+  await change('size', 16); await change('weight', 500);
+  await page.locator('#animation').selectOption('cycle');
+  await change('progress', .61);
+  const escapedPose = (await download('svg')).bytes.toString();
+  await change('progress', 1);
+  const settledPose = (await download('svg')).bytes.toString();
+  const snapshots = await page.evaluate(async frames => {
+    return Promise.all(frames.map(async frame => {
+      const image = new Image();
+      image.src = 'data:image/svg+xml,' + encodeURIComponent(frame);
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth * 5; canvas.height = image.naturalHeight * 5;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const left = ctx.getImageData(0, 0, 10, canvas.height).data;
+      return { size: [image.naturalWidth, image.naturalHeight],
+        ink: left.some((sample, index) => index % 4 === 3 && sample > 128) };
+    }));
+  }, [escapedPose, settledPose]);
+  assert.deepEqual(snapshots[0], { size: [18, 16], ink: true }, 'A standalone SVG must keep the ink left of the original viewport at the selected scale');
+  assert.deepEqual(snapshots[1].size, [16, 16], 'A settled pose needs no empty export margins');
+  await page.goto(`${base}/?icon=time`); await ready();
+  await page.locator('#animation').selectOption('advance');
   await page.locator('#reduce-motion').check();
   await page.locator('#play').click();
   assert.equal(await page.locator('#progress').inputValue(), '1');
   await page.locator('#reduce-motion').uncheck();
+  await page.locator('[data-variant="filled"]').click();
+  await page.locator('#animation').selectOption('advance');
+  await change('progress', .2);
+  const lightClock = (await download('svg')).bytes.toString();
+  await change('weight', '580');
+  await change('color', '#6237c5');
+  await change('progress', .74);
+  const boldClock = (await download('svg')).bytes.toString();
+  assert.equal((await download('svg')).bytes.toString(), boldClock, 'Downloading the same visible pose does not churn the file');
+  const standalone = await page.evaluate(async clocks => {
+    const parser = new DOMParser(), serialize = new XMLSerializer(), size = 96;
+    const image = async svg => {
+      const result = new Image();
+      result.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+      await result.decode();
+      return result;
+    };
+    const separate = await Promise.all(clocks.map(image));
+    const canvas = document.createElement('canvas');
+    canvas.width = size * 2; canvas.height = size;
+    const context = canvas.getContext('2d');
+    for (const [i, order] of [[0, 1], [1, 0]].entries()) {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      order.forEach((clock, x) => context.drawImage(separate[clock], x * size, 0, size, size));
+      const reference = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const pair = parser.parseFromString('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="24"/>', 'image/svg+xml').documentElement;
+      for (const [x, clock] of order.entries()) {
+        const svg = parser.parseFromString(clocks[clock], 'image/svg+xml').documentElement;
+        svg.setAttribute('x', String(x * 24));
+        pair.append(svg);
+      }
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(await image(serialize.serializeToString(pair)), 0, 0, canvas.width, canvas.height);
+      const together = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      if (together.some((value, pixel) => Math.abs(value - reference[pixel]) > 1)) return i + 1;
+    }
+    return 0;
+  }, [lightClock, boldClock]);
+  assert.equal(standalone, 0, 'Two SVG downloads must reproduce their separate visible poses when inlined together, in either order');
+  await page.locator('[data-variant="outline"]').click();
   await page.locator('#search').fill('calendar');
   await page.locator('[data-id="calendar-number"]').click();
   await page.waitForFunction(() => document.querySelector('#symbol-name').textContent === 'calendar-number' && !document.querySelector('#settings').disabled);
+  assert.equal(new URL(page.url()).searchParams.get('icon'), 'calendar-number');
+  assert.equal(await page.locator('.symbol-tile[aria-pressed="true"]').getAttribute('data-id'), 'calendar-number');
   await page.screenshot({ path: join(output, 'calendar.png') });
   await page.locator('#date').fill('2026-11-18');
   await page.locator('#date').dispatchEvent('change');
@@ -248,6 +418,7 @@ try {
   await page.locator('[data-id="volume-high"]').click(); await ready();
   const volumeHigh = await geometry();
   await page.locator('[data-state="mute"]').click();
+  await page.locator('#animation').selectOption('transition');
   await page.locator('#reduce-motion').check();
   await page.locator('#reverse').click();
   assert.equal(await page.locator('#progress').inputValue(), '0');
@@ -280,22 +451,67 @@ try {
         element.replaceChildren();
       }
     }, targets);
-    const result = await build({ stdin: { contents: source, resolveDir: root }, bundle: true, format: 'esm', write: false, platform: 'browser' });
-    await page.evaluate(async content => {
-      const url = URL.createObjectURL(new Blob([content], { type: 'text/javascript' }));
-      try {
-        await import(url);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }, result.outputFiles[0].text);
+    await importExample(source);
     for (const id of targets) {
       const svg = page.locator(`#${id} svg`);
       assert.equal(await svg.count(), 1, `Expected one SVG in #${id}`);
       assert.ok(await svg.isVisible(), `Expected a visible icon in #${id}`);
     }
   }
+  await page.setViewportSize({ width: 1440, height: 1120 });
+  const visiblePose = root => page.locator(`${root} svg [data-part]`).evaluateAll(paths => paths
+    .filter(path => Number(path.getAttribute('opacity')) > .99)
+    .map(path => [path.dataset.part, path.getAttribute('d')]).sort());
+  async function playbackTransition(opticsFirst) {
+    await page.goto(`${base}/?icon=play-circle`); await ready();
+    const tailor = async () => { await change('size', 16); await change('weight', 560); };
+    if (opticsFirst) await tailor();
+    await page.locator('#states [data-state="pause"]').click();
+    await page.locator('#animation').selectOption('transition');
+    if (!opticsFirst) await tailor();
+    await change('color', '#c93554');
+    const snippet = await copiedCode();
+    const file = JSON.parse((await download('lottie')).bytes);
+    // Observe the actual start and end, not just the unchanged label “Переход”.
+    const preview = [];
+    for (const phase of [0, 1]) { await change('progress', phase); preview.push(await visiblePose('#stage')); }
+    await page.addScriptTag({ path: fileURLToPath(import.meta.resolve('lottie-web/build/player/lottie.min.js')) });
+    const lottie = await page.evaluate(async animationData => {
+      const container = document.body.appendChild(document.createElement('span'));
+      container.style.cssText = 'display:block;width:16px;height:16px';
+      const player = window.lottie.loadAnimation({ container, renderer: 'svg', loop: false, autoplay: false, animationData });
+      try {
+        await new Promise((resolve, reject) => {
+          player.addEventListener('DOMLoaded', resolve);
+          player.addEventListener('data_failed', () => reject(new Error('Downloaded transition did not load')));
+        });
+        return [0, animationData.meta.labIcons.terminalFrame].map(frame => {
+          player.goToAndStop(frame, true);
+          return [...container.querySelectorAll('svg path')].filter(path => {
+            for (let node = path; node !== container; node = node.parentElement) {
+              if (node.tagName === 'defs' || Number(node.getAttribute('opacity') ?? 1) < .99) return false;
+            }
+            return true;
+          }).map(path => path.getAttribute('d')).sort();
+        });
+      } finally { player.destroy(); container.remove(); }
+    }, file);
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+    await runSnippet(snippet + '\nwindow.__copiedView = view;');
+    const copy = [await visiblePose('#icon')];
+    await page.clock.runFor(Math.ceil(file.meta.labIcons.terminalFrame * 1000 / file.fr) + 32);
+    copy.push(await visiblePose('#icon'));
+    await page.evaluate(() => { window.__copiedView.dispose(); document.querySelector('#icon').remove(); });
+    await page.clock.resume();
+    assert.deepEqual(copy, preview, 'The copied appearance and both states must reproduce the mounted transition');
+    return { preview, lottie };
+  }
+  const opticsFirst = await playbackTransition(true);
+  assert(opticsFirst.preview[0].some(([part]) => part === 'play-mark') && opticsFirst.preview[1].some(([part]) => part === 'pause-first-bar'));
+  assert.notDeepEqual(opticsFirst.lottie[0], opticsFirst.lottie[1], 'The downloaded transition must actually change the sign');
+  assert.deepEqual(await playbackTransition(false), opticsFirst,
+    'Styling after choosing Play → Pause must keep the same fitted endpoints in preview, copied example and downloaded Lottie');
   assert.deepEqual(errors, []); assert.deepEqual(failed, []);
-  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
+  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'authored timing across preview, copied example and downloads', 'styling preserves both semantic transition endpoints', 'optics preserve the chosen export mode', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'portable SVG snapshots', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
   console.log('Catalog: 330 symbols, rendered Geist, working copy, playback, SVG/Lottie/dotLottie downloads, mobile focus and async close');
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

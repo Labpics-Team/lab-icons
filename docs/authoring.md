@@ -112,6 +112,48 @@ beacon, options)` и вызовите `mounted.effect('scan')`. Цвет SVG з�
 при сборке и сохранить объект как JSON: потребитель рендера не загружает
 авторский компилятор.
 
+## Тот же знак в Compose
+
+Из того же `beacon` создайте один Kotlin-файл при сборке, рядом с остальными
+исходниками приложения. [Подключите Lab Icons для Compose](../native/compose/README.md#подключение).
+
+```js
+import { writeFile } from 'node:fs/promises';
+import { exportCompose } from '@labpics/icons/authoring/compose';
+import { beacon } from './beacon.mjs';
+
+const { file, source } = exportCompose(beacon, { packageName: 'my.app.icons' });
+await writeFile(file, source, 'utf8');
+```
+
+Добавьте полученный `FocusBeaconSymbol.kt` в `commonMain` своего приложения.
+В приложении не нужны Node, SVG или отдельный авторский каталог:
+
+```kotlin
+import androidx.compose.ui.unit.dp
+import my.app.icons.focusBeacon
+import pics.lab.icons.Icon
+import pics.lab.icons.rememberIconMotion
+
+val motion = rememberIconMotion(focusBeacon, initialWeight = 500f)
+Icon(focusBeacon, tint = labelColor, size = 16.dp, motion = motion)
+// В обработчике кнопки:
+motion.effect("scan")
+```
+
+Compose следует фактическому размеру и читает те же оптические опоры и жест.
+Если в одном приложении нужны оба характера маяка, передайте для второго
+`name: 'client-beacon'`: это имя Kotlin-значения, не новый знак или рецепт.
+Для знака с состояниями передайте в тот же экспорт `{ ...idle, states: { idle, active } }`,
+где `idle` и `active` собраны обычным `compileDesignSymbol`. В Compose используйте
+`IconMotion.setState("active")`, на вебе — тот же `setState("active")`.
+Оптические оси у обоих рисунков должны совпадать, чтобы вес и размер не прыгали при смене состояния.
+
+Открытый плоский штрих и вращение вокруг свободной оптической опоры без связи с контуром
+не помещаются в текущий формат Compose. Экспорт сообщит об этом вместо
+того, чтобы молча скруглить штрих или сдвинуть шарнир. Для нецелого времени
+жеста укажите миллисекунды целым числом.
+
 ## Что сохраняется
 
 - В центре осей `renderIcon` возвращает исходный SVG этой опоры. Фигура

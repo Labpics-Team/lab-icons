@@ -185,7 +185,7 @@ function validPackage() {
   write(root, 'dist/ir/render.js', 'export const fixture = 1;\n');
   write(root, 'dist/ir/render.d.ts', "import type { GlyphIR } from './compiler.js';\nexport declare function renderGlyphSvg(glyph: GlyphIR): string;\n");
   write(root, 'dist/authoring/index.js', 'export const compileDesignSpec = () => ({});\n');
-  for (const file of ['index.d.ts', 'design-spec.d.ts', 'design-symbol.d.ts', 'symbol-source.d.ts']) {
+  for (const file of ['index.d.ts', 'design-spec.d.ts', 'design-symbol.d.ts', 'symbol-source.d.ts', 'compose.d.ts', 'compose.js']) {
     write(root, `dist/authoring/${file}`, readFileSync(new URL(`../dist/authoring/${file}`, import.meta.url), 'utf8'));
   }
   write(root, 'dist/motion/index.js', 'import "../ir/contour-runtime.js"; export const fixture = 1;\n');

@@ -42,7 +42,7 @@ import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-    if ("--headless" in args) { headlessSmoke(); headlessCalendarSmoke(); headlessOpticalSmoke(); return }
+    if ("--headless" in args) { headlessSmoke(); headlessCalendarSmoke(); headlessOpticalSmoke(); headlessAuthoredSmoke(); return }
     val smoke = "--smoke" in args
     if (smoke) thread(name = "icons-consumer-deadline", isDaemon = true) {
         Thread.sleep(30_000)

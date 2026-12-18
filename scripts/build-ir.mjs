@@ -36,7 +36,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TARGETS = ['ir', 'symbols', 'variations', 'content-variations', 'motion', 'lottie', 'export', 'authoring', 'states', 'state-variations', 'gestures', 'render'];
 // Motion сохраняет имена публичных exports; capsule задаёт имя glyph на своей границе.
 const MINIFIED_ENTRIES = new Set(['src/motion/index.ts', 'src/ir/author-capsule-runtime.ts',
-  'src/authoring/index.ts', 'src/render/index.ts', 'src/lottie/index.ts']);
+  'src/authoring/index.ts', 'src/authoring/compose.ts', 'src/render/index.ts', 'src/lottie/index.ts']);
 const REQUIRED_DECLARATIONS = ['author-capsule-motion-types.d.ts', 'author-annulus-types.d.ts', 'author-content-types.d.ts', 'author-capsule-types.d.ts', 'author-catalog.generated.d.ts', 'author-provenance.d.ts', 'author-source.d.ts', 'authored-variation.d.ts', 'candidates.d.ts', 'catalog.generated.d.ts', 'compiler.d.ts', 'glyph-types.d.ts', 'index.d.ts', 'paint-types.d.ts', 'recipes.d.ts', 'render.d.ts', 'request.d.ts'];
 const read = (root, file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
 
@@ -179,6 +179,7 @@ async function compileIrTargets({ root, staging, preview = false }) {
       bundle(root, staging, 'src/ir/render.ts', 'ir/render.js'),
       bundle(root, staging, 'src/render/index.ts', 'render/index.js'),
       bundle(root, staging, 'src/authoring/index.ts', 'authoring/index.js', ['../ir/render.js']),
+      bundle(root, staging, 'src/authoring/compose.ts', 'authoring/compose.js'),
       bundle(root, staging, 'src/ir/candidates.ts', 'ir/candidates.js', ['./index.js']),
       bundle(root, staging, 'src/motion/index.ts', 'motion/index.js', ['../ir/contour-runtime.js']),
       ...(motionNames.length ? [bundle(root, staging, 'src/motion/gesture-runtime.ts', 'ir/gesture-runtime.js')] : []),
@@ -220,6 +221,7 @@ async function compileIrTargets({ root, staging, preview = false }) {
         .replaceAll('./types.js', './state-types.js'));
     }
     copyFileSync(join(declarations, 'authoring/index.d.ts'), join(staging, 'authoring/index.d.ts'));
+    copyFileSync(join(declarations, 'authoring/compose.d.ts'), join(staging, 'authoring/compose.d.ts'));
     copyFileSync(join(declarations, 'authoring/design-spec.d.ts'), join(staging, 'authoring/design-spec.d.ts'));
     copyFileSync(join(declarations, 'authoring/design-symbol.d.ts'), join(staging, 'authoring/design-symbol.d.ts'));
     copyFileSync(join(declarations, 'authoring/symbol-source.d.ts'), join(staging, 'authoring/symbol-source.d.ts'));

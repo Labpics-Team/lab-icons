@@ -171,7 +171,10 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
     const scopes = new Map<string, number[]>();
     timeline.bindings.forEach(({ prepared }, index) => {
       const key = prepared.part.layer ? `layer:${prepared.part.layer}` : `part:${prepared.part.key}`;
-      if (!scopes.has(key)) scopes.set(key, []); scopes.get(key)!.push(index);
+      let indices = scopes.get(key);
+      if (!indices) scopes.set(key, indices = []);
+      // Lottie lists frontmost first: subtractive layers are always on top.
+      indices[prepared.part.negative ? 'unshift' : 'push'](index);
     });
     const assets: { id: string; w: number; h: number; layers: Record<string, unknown>[] }[] = [];
     const layers: Record<string, unknown>[] = [];
@@ -181,7 +184,7 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
     for (const indices of scopes.values()) {
       const isolated = timeline.bindings[indices[0]!]!.prepared.part.layer !== undefined;
       const groupAlpha = (p: number) => Math.max(...indices.map(index => timeline.sample(p)[index]!.alpha));
-      const scopeLayers: Record<string, unknown>[] = [];
+      const ordered: Record<string, unknown>[] = [];
       for (const index of indices) {
         const prepared = timeline.bindings[index]!.prepared, { part } = prepared;
         if (part.negative && !isolated) fail('COMPOSITION_UNSUPPORTED', 'Subtraction requires an explicit coverage layer');
@@ -212,13 +215,9 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
             ...guideContours.map(contour => ({ ty: 'sh', ks: fixed(contour) })),
             { ty: 'st', c: fixed([1, 1, 1]), o: fixed(100), w: fixed(guide.width), lc: 2, lj: 2 },
             { ty: 'tm', s: fixed(0), e: prop(p => [pose(p).draw * 100]), o: fixed(0), m: 1 }] });
-          scopeLayers.push(mask, { ...shape, tt: 1 });
-        } else scopeLayers.push(shape);
+          ordered.push(mask, { ...shape, tt: 1 });
+        } else ordered.push(shape);
       }
-      // SVG paints later parts on top. Keep each matte immediately above its target.
-      const ordered = scopeLayers.reduce<Record<string, unknown>[][]>((groups, item) => {
-        if (item.tt === 1) groups[groups.length - 1]!.push(item); else groups.push([item]); return groups;
-      }, []).reverse().flat();
       if (isolated) {
         const id = `coverage-${assets.length}`;
         assets.push({ id, w: width, h: height, layers: ordered });

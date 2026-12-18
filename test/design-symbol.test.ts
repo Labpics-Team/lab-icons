@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { compileDesignSpec, compileDesignSymbol, type DesignSpec, type DesignSymbolOptions } from '../src/authoring/index.js';
 import { exportLottie, packDotLottie } from '../src/lottie/index.js';
 import { renderIcon } from '../src/render/index.js';
+import { exportCompose } from '../src/authoring/compose.js';
 import { resolveSymbolPose } from '../src/render/pose.js';
 
 type Position = Parameters<DesignSymbolOptions['master']>[0];
@@ -47,6 +48,36 @@ it('keeps the exact authored center, samples physical width and pivot, and expor
   expect(packDotLottie(encoded.animation).length).toBeGreaterThan(100);
 });
 
+// A supported renderer must never quietly change an open stroke or the pivot of a gesture.
+it('keeps the Compose artifact drawable by the published numeric renderer', () => {
+  const turn = { duration: 300, tracks: [{ partId: 'arm', property: 'rotate', stops: [[0, 0], [1, 90]] }] } as const;
+  const variant = (point: Position, cap: 'round' | 'butt' = 'round', movePivot = false): DesignSpec => {
+    const source = line(point), part = source.parts[0]!;
+    return { ...source, parts: [{ ...part, anchor: movePivot ? 'pivot' : 'center',
+      paint: { kind: 'stroke', width: 0.06 + (point.weight - 400) / 10000, linecap: cap } }] };
+  };
+  const authored = (master: DesignSymbolOptions['master'], duration = 300) =>
+    compileDesignSymbol({ icon: 'client.arm', master, gestures: { turn: { ...turn, duration } } });
+  const convert = (symbol: ReturnType<typeof authored>) => exportCompose(symbol, { packageName: 'client.icons' });
+  const result = convert(authored(point => variant(point)));
+  expect(result.file).toBe('ClientArmSymbol.kt');
+  const another = exportCompose(authored(point => variant(point)), { packageName: 'client.icons', name: 'client-arm-2' });
+  expect(another.file).toBe('ClientArm2Symbol.kt');
+  expect(another.source).toContain('val `clientArm2`');
+  expect(another.source).toContain('decodeSymbolData("client.arm"');
+  // The actual Maven decoder accepts this established packet version; the public result is one Kotlin file.
+  const chunks = [...result.source.matchAll(/^        "([A-Za-z0-9+/=]+)",?$/gm)].map(([, chunk]) => chunk).join('');
+  expect(atob(chunks).slice(0, 5)).toBe('LICN\x05');
+  expect(() => convert(authored(point => variant(point, 'butt')))).toThrow(/flat stroke caps/);
+  const closed = authored(point => {
+    const source = variant(point, 'butt');
+    return { ...source, parts: [{ ...source.parts[0]!, geometry: { kind: 'circle', center: 'center', radius: 0.2 } }] };
+  });
+  expect(() => convert(closed)).not.toThrow();
+  expect(() => convert(authored(point => variant(point, 'round', true)))).toThrow(/fixed rotation anchor/);
+  expect(() => convert(authored(point => variant(point), 300.5))).toThrow(/whole duration/);
+});
+
 function ring(radius = 0.24): DesignSpec {
   return {
     version: 1, anchors: [center],
@@ -56,6 +87,27 @@ function ring(radius = 0.24): DesignSpec {
     decorators: [{ id: 'negative', kind: 'knockout', partId: 'window', targetPartIds: ['shell'] }], negativeSpace: [],
   };
 }
+it('exports the same named states that web consumers see', () => {
+  const idle = compileDesignSymbol({ icon: 'client-ring', master: () => ring() });
+  const active = compileDesignSymbol({ icon: 'client-active', master: () => ring(0.3) });
+  const semantics = { ...idle.semantics!, states: { active, idle: { id: idle.id } } };
+  const expected = { ...idle, semantics };
+  const family = { ...idle, states: { idle, active }, semantics: { ...semantics, states: { active: { id: idle.id } } } };
+  const options = { packageName: 'client.icons' };
+  const svg = (symbol: typeof idle, state: string) => renderIcon(symbol, { size: 20, state });
+  expect(svg(family, 'active')).toBe(svg(expected, 'active'));
+  expect(svg(family, 'active')).not.toBe(svg(family, 'idle'));
+  expect(exportCompose(family, options)).toEqual(exportCompose(expected, options));
+
+  const embedded = { ...active, semantics: { ...active.semantics!, states: { absent: idle } } };
+  expect(exportCompose({ ...family, states: { ...family.states, active: embedded } }, options)).toEqual(exportCompose(expected, options));
+  expect(() => exportCompose({ ...idle, states: { selected: active } }, options)).toThrow(/reserves "selected"/);
+  const missing = { id: 'missing' } as unknown as typeof active;
+  expect(() => exportCompose({ ...idle, states: { active: missing } }, options)).toThrow(/active.*compiled artwork/);
+  const different = compileDesignSymbol({ icon: 'client-narrow', master: () => ring(), axes: { weight: [350, 400, 600], opsz: [16, 24, 48] } });
+  expect(() => exportCompose({ ...idle, states: { active: different } }, options)).toThrow(/active.*optical axes/);
+});
+
 it('keeps negative paint isolated, and distinct client drawings of the same symbol do not collide', () => {
   const icon = 'client-ring';
   const first = compileDesignSymbol({ icon, master: () => ring() });

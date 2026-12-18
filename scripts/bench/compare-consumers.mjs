@@ -2,7 +2,7 @@
 /** Чистые packed consumers; тяжёлая работа допускается только удалённым CI job. */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { cpus, freemem, hostname, platform, release, tmpdir, totalmem } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,6 +19,7 @@ import { verifyAuthoringConsumer } from './verify-authoring.mjs';
 import { bundleMeasurements, makeStaticPair } from './static-consumer.js';
 import { inspectLoadingGraphs, loadingAdapterSource, validateLoadingIdentity, verifiedLoadingIcons, withIndependentBrowser } from './loading-consumer.js';
 import { contractEntrypoints } from '../lib/export-surface.js';
+import { sealNpmArtifact } from '../publish-npm.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = '03a4ca3ac1bf7978f9e8f554106c132a69668afb';
@@ -355,21 +356,15 @@ try {
     writeFileSync(join(output, 'consumer-comparison.json'), JSON.stringify(report, null, 2));
   }
   report.lottie = await verifyLottieConsumer({ browser, prepared: prepared[1], origin, outdir, output });
-  report.authoring = await verifyAuthoringConsumer({ browser, prepared: prepared[1], origin, outdir, output });
+  const authored = await verifyAuthoringConsumer({ browser, prepared: prepared[1], origin, outdir, output });
+  report.authoring = authored.report;
   report.analysis = analyzeConsumerReport(report);
   report.benchmarkStatus = report.analysis.benchmarkVerdict;
   writeFileSync(join(output, 'consumer-comparison.json'), JSON.stringify(report, null, 2));
   if (report.benchmarkStatus === 'FAIL') throw new Error('benchmark: measured artifact budget failed; see analysis');
   // Instrumentation читает уже собранные candidate artifacts; не меняет ratchet в CI.
   command(process.execPath, [join(prepared[1].source, 'scripts/measure-platform-artifacts.mjs'), '--output', join(output, 'platform-artifacts.json')], prepared[1].source);
-  const tested = prepared[1], packageDirectory = join(output, 'package');
-  const packageBytes = readFileSync(tested.tarball);
-  if (sha256(packageBytes) !== tested.tarballSha256) throw new Error('Verified tarball changed during qualification');
-  mkdirSync(packageDirectory);
-  copyFileSync(tested.tarball, join(packageDirectory, 'package.tgz'));
-  writeFileSync(join(packageDirectory, 'source.json'), JSON.stringify({ name: '@labpics/icons', version: tested.packageVersion,
-    sourceSha: tested.revision, sha256: tested.tarballSha256,
-    integrity: 'sha512-' + createHash('sha512').update(packageBytes).digest('base64') }, null, 2) + '\n');
+  sealNpmArtifact(join(output, 'package'), prepared[1], authored.compose);
   process.stdout.write(`benchmark: полный отчёт ${join(output, 'consumer-comparison.json')}\n`);
 } catch (error) {
   if (report) {

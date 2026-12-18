@@ -12,6 +12,8 @@
   "immutable": true
  },
  "files": [
+  "dist/authoring/compose.d.ts",
+  "dist/authoring/compose.js",
   "dist/authoring/design-spec.d.ts",
   "dist/authoring/design-symbol.d.ts",
   "dist/authoring/index.d.ts",
@@ -1607,6 +1609,10 @@
   "./authoring": {
    "types": "./dist/authoring/index.d.ts",
    "import": "./dist/authoring/index.js"
+  },
+  "./authoring/compose": {
+    "types": "./dist/authoring/compose.d.ts",
+    "import": "./dist/authoring/compose.js"
   },
   "./render": {
    "types": "./dist/render/index.d.ts",

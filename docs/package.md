@@ -45,6 +45,7 @@ pnpm add @labpics/icons
 | `@labpics/icons/ir/candidates` | `./dist/ir/candidates.js` | `./dist/ir/candidates.d.ts` |
 | `@labpics/icons/ir/render` | `./dist/ir/render.js` | `./dist/ir/render.d.ts` |
 | `@labpics/icons/authoring` | `./dist/authoring/index.js` | `./dist/authoring/index.d.ts` |
+| `@labpics/icons/authoring/compose` | `./dist/authoring/compose.js` | `./dist/authoring/compose.d.ts` |
 | `@labpics/icons/render` | `./dist/render/index.js` | `./dist/render/index.d.ts` |
 | `@labpics/icons/motion` | `./dist/motion/index.js` | `./dist/motion/index.d.ts` |
 | `@labpics/icons/symbols/*` | `./dist/symbols/*.js` | `./dist/symbols/*.d.ts` |
