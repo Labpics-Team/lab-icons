@@ -171,23 +171,27 @@ describe('consumer size ratchet', () => {
     })).toThrow(/static import/);
   });
 
-  it('кусается при дрейфе baseline в обе стороны и при превышении max', async () => {
-    const grew = await fixture();
-    writeFileSync(
-      join(grew.root, 'dist/index.js'),
-      'export const alertFilled = "<svg>alert-heavier-payload</svg>";\n',
-    );
-    const grewResult = await checkConsumerSize({ root: grew.root });
-    expect(grewResult.errors.join('\n')).toMatch(/!= factual baselineBytes/);
-    expect(grewResult.errors.join('\n')).toMatch(/B > ratchet/);
+  it('Accepts a smaller bundle that still uses the package', async () => {
+    const { root, measured } = await fixture();
+    writeFileSync(join(root, 'dist/index.js'), 'export const alertFilled = "<svg/>";\n');
+    const { errors, measurements } = await checkConsumerSize({ root });
+    expect(measurements['one-static'].bytes).toBeLessThan(measured.bytes);
+    expect(measurements['one-static'].gzipBytes).toBeLessThan(measured.gzipBytes);
+    expect(errors).toEqual([]);
+  });
 
-    const shrank = await fixture();
-    writeFileSync(join(shrank.root, 'dist/index.js'), 'export const alertFilled = "x";\n');
-    const shrankResult = await checkConsumerSize({ root: shrank.root });
-    // уменьшение — тоже дрейф: baseline опускается коммитом, не молчанием
-    expect(shrankResult.errors.join('\n')).toMatch(
-      /!= factual baselineBytes|package import не внёс байтов/,
-    );
+  it.each(['baselineBytes', 'baselineGzipBytes'])('Rejects bundle growth beyond %s inside the outer ceiling', async key => {
+    const { root } = await fixture();
+    updateRatchet(root, ratchet => { ratchet.scenarios['one-static'][key] -= 1; });
+    const { errors } = await checkConsumerSize({ root });
+    expect(errors).toEqual([expect.stringContaining(`> accepted ${key}`)]);
+  });
+
+  it('Rejects an actual heavier bundle beyond its outer ceiling', async () => {
+    const { root } = await fixture();
+    writeFileSync(join(root, 'dist/index.js'),
+      'export const alertFilled = "<svg>alert-heavier-payload</svg>";\n');
+    expect((await checkConsumerSize({ root })).errors.join('\n')).toMatch(/B > ratchet/);
   });
 
   it('fail-closed: невалидная форма ratchet — ошибка, не пропуск', async () => {
