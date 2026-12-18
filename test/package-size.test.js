@@ -222,24 +222,20 @@ describe('package size ratchet', () => {
     );
   });
 
-  it('baselineBytes/baselineGzipBytes являются точным factual snapshot', () => {
-    const rawCase = fixture();
-    updateRatchet(rawCase.root, (ratchet) => {
-      ratchet.artifacts[rawCase.file].baselineBytes -= 1;
-    });
-    expect(checkPackageSize({ root: rawCase.root }).errors).toContain(
-      `${rawCase.file}: ${rawCase.measurement.bytes} B != factual baselineBytes ` +
-        `${rawCase.measurement.bytes - 1} B`,
-    );
+  it('Accepts a smaller artifact without changing either limit', () => {
+    const { root, file, measurement } = fixture();
+    writeFileSync(join(root, file), '// scripts/lib/kernel.js\nexport const value=1\n');
+    const { errors, measurements } = checkPackageSize({ root });
+    expect(measurements[file].bytes).toBeLessThan(measurement.bytes);
+    expect(measurements[file].gzipBytes).toBeLessThan(measurement.gzipBytes);
+    expect(errors).toEqual([]);
+  });
 
-    const gzipCase = fixture();
-    updateRatchet(gzipCase.root, (ratchet) => {
-      ratchet.artifacts[gzipCase.file].baselineGzipBytes -= 1;
-    });
-    expect(checkPackageSize({ root: gzipCase.root }).errors).toContain(
-      `${gzipCase.file}: ${gzipCase.measurement.gzipBytes} B gzip != factual baselineGzipBytes ` +
-        `${gzipCase.measurement.gzipBytes - 1} B gzip`,
-    );
+  it.each(['baselineBytes', 'baselineGzipBytes'])('Rejects growth beyond %s inside the outer ceiling', key => {
+    const { root, file } = fixture();
+    updateRatchet(root, ratchet => { ratchet.artifacts[file][key] -= 1; });
+    const { errors } = checkPackageSize({ root });
+    expect(errors).toEqual([expect.stringContaining(`> accepted ${key}`)]);
   });
 
   it('размерные ceilings и forbidden needles действительно кусаются', () => {

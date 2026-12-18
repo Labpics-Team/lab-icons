@@ -256,7 +256,7 @@ describe('platform measurement admission policy', () => {
     }
     next.artifacts[file].baselineBytes -= 1;
     writeFileSync(policyPath, JSON.stringify(next));
-    expect(checkPackageSize({ root }).errors.join('\n')).toMatch(/factual baselineBytes/);
+    expect(checkPackageSize({ root }).errors.join('\n')).toMatch(/> accepted baselineBytes/);
   });
 
   it('retirement требует отдельного сохранённого report', () => {
