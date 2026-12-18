@@ -2,6 +2,11 @@ name: Release Icons packages
 
 on:
   workflow_dispatch:
+    inputs:
+      reuse_maven_version:
+        description: 'Existing public Maven version for an npm-only release (x.y.z)'
+        type: string
+        default: ''
 
 permissions: {}
 concurrency:
@@ -30,8 +35,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/resolve-release-source.mjs
+      - name: Verify the Maven coordinate reused by an npm-only release
+        if: inputs.reuse_maven_version != ''
+        env:
+          MAVEN_VERSION: ${{ inputs.reuse_maven_version }}
+          VERSION: ${{ steps.source.outputs.version }}
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$MAVEN_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          maven_ref="refs/tags/maven-compose-v$MAVEN_VERSION"
+          coordinate="pics/lab/icons-compose/$MAVEN_VERSION/icons-compose-$MAVEN_VERSION"
+          for extension in module pom; do
+            [[ "$(git cat-file -t "$maven_ref:$coordinate.$extension")" == blob ]]
+          done
+          git show "$maven_ref:source.json" | node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const { repository, version } = JSON.parse(readFileSync(0, "utf8"));
+            if (repository !== process.env.GITHUB_REPOSITORY || version !== process.env.MAVEN_VERSION) {
+              throw new Error("Cannot reuse a foreign Maven distribution");
+            }
+          '
+          source_ref="refs/tags/v$VERSION"
+          if git show-ref --verify --quiet "$source_ref"; then
+            [[ "$(git rev-parse "$source_ref^{commit}")" == "$SOURCE_SHA" ]]
+          fi
 
   publish:
+    if: inputs.reuse_maven_version == ''
     needs: resolve
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -85,6 +116,7 @@ jobs:
           git push --atomic origin "refs/tags/$source_tag" "refs/tags/$maven_tag"
 
   javascript-dist:
+    if: inputs.reuse_maven_version == ''
     needs: [resolve, publish]
     permissions:
       contents: write
@@ -93,7 +125,8 @@ jobs:
       tag: v${{ needs.resolve.outputs.version }}
 
   npm:
-    needs: [resolve, publish]
+    needs: [resolve, verify-public]
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && needs['verify-public'].result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -135,16 +168,22 @@ jobs:
           import { readFileSync } from 'node:fs';
           import plus, { outline } from '@labpics/icons/symbols/plus-circle';
           import { renderIcon } from '@labpics/icons/render';
+          import { exportCompose } from '@labpics/icons/authoring/compose';
           import { createSymbolMotion } from '@labpics/icons/motion';
           assert.equal(JSON.parse(readFileSync('node_modules/@labpics/icons/package.json')).version, process.env.VERSION);
           assert(outline.startsWith('<svg'));
           assert.equal(typeof createSymbolMotion, 'function');
+          assert.equal(typeof exportCompose, 'function');
           assert.notEqual(renderIcon(plus, { size: 20, weight: 600 }), renderIcon(plus, { size: 20, weight: 300 }));
-          console.log('Public npm consumer: source SVG, optical weights and motion API passed');
+          console.log('Public npm consumer: source SVG, optical weights, motion and Compose authoring passed');
           NODE
 
   verify-public:
     needs: [resolve, publish]
+    if: >-
+      ${{ !cancelled() && needs.resolve.result == 'success' &&
+          ((inputs.reuse_maven_version == '' && needs.publish.result == 'success') ||
+           (inputs.reuse_maven_version != '' && needs.publish.result == 'skipped')) }}
     runs-on: macos-latest
     timeout-minutes: 20
     permissions:
@@ -158,17 +197,25 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install the documented authoring example's tools
+        run: pnpm install --frozen-lockfile
       - name: Install through the public Maven endpoint without cached Icons
         env:
-          VERSION: ${{ needs.resolve.outputs.version }}
+          MAVEN_VERSION: ${{ inputs.reuse_maven_version || needs.resolve.outputs.version }}
           GRADLE_USER_HOME: ${{ runner.temp }}/icons-public-gradle
         run: |
           set -euo pipefail
           bash native/compose/gradlew -p native/compose/consumer run --args=--headless \
-            "-PiconsVersion=$VERSION" \
-            "-PiconsRepository=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/maven-compose-v$VERSION/" --refresh-dependencies --console=plain
+            "-PiconsVersion=$MAVEN_VERSION" \
+            "-PiconsRepository=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/maven-compose-v$MAVEN_VERSION/" --refresh-dependencies --console=plain
 
   release:
+    if: inputs.reuse_maven_version == ''
     needs: [resolve, publish, javascript-dist, npm, verify-public]
     runs-on: ubuntu-latest
     timeout-minutes: 10
