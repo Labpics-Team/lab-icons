@@ -187,6 +187,24 @@ try {
   await page.locator('#theme').click();
   await page.screenshot({ path: join(output, 'dark.png') });
   await page.locator('#theme').click();
+  const optics = await page.evaluate(() => {
+    const grid = document.querySelector('#grid');
+    const observer = new MutationObserver(() => {});
+    observer.observe(grid, { attributes: true, attributeFilter: ['aria-pressed'], subtree: true });
+    const replace = history.replaceState;
+    let navigations = 0;
+    history.replaceState = function (...args) { navigations++; return replace.apply(this, args); };
+    try {
+      const weight = document.querySelector('#weight'), original = weight.value;
+      const weights = ['500', original].map(value => {
+        weight.value = value;
+        weight.dispatchEvent(new Event('input', { bubbles: true }));
+        return document.querySelector('#weight-value').textContent;
+      });
+      return { weights, navigations, selectionChanges: observer.takeRecords().length };
+    } finally { history.replaceState = replace; observer.disconnect(); }
+  });
+  assert.deepEqual(optics, { weights: ['500', '400'], navigations: 0, selectionChanges: 0 });
   await change('color', '#c93554');
   await page.locator('#animation').selectOption('');
   await runSnippet(await copiedCode());
@@ -222,6 +240,8 @@ try {
   await page.locator('#search').fill('calendar');
   await page.locator('[data-id="calendar-number"]').click();
   await page.waitForFunction(() => document.querySelector('#symbol-name').textContent === 'calendar-number' && !document.querySelector('#settings').disabled);
+  assert.equal(new URL(page.url()).searchParams.get('icon'), 'calendar-number');
+  assert.equal(await page.locator('.symbol-tile[aria-pressed="true"]').getAttribute('data-id'), 'calendar-number');
   await page.screenshot({ path: join(output, 'calendar.png') });
   await page.locator('#date').fill('2026-11-18');
   await page.locator('#date').dispatchEvent('change');

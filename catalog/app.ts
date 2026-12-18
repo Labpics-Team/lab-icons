@@ -82,7 +82,11 @@ function renderGrid() {
   $('visible-count').textContent = `${filtered.length} из ${entries.length}`;
 }
 function highlight() {
-  for (const tile of document.querySelectorAll<HTMLElement>('.symbol-tile')) tile.setAttribute('aria-pressed', String(tile.dataset.id === selectedId));
+  const grid = $('grid');
+  const current = grid.querySelector<HTMLElement>('.symbol-tile[aria-pressed="true"]');
+  if (current?.dataset.id === selectedId) return;
+  current?.setAttribute('aria-pressed', 'false');
+  grid.querySelector(`.symbol-tile[data-id="${CSS.escape(selectedId)}"]`)?.setAttribute('aria-pressed', 'true');
 }
 function serializedOptions(value: RenderIconOptions) {
   const fields = [`size: ${value.size}`, `weight: ${value.weight}`, `opsz: ${JSON.stringify(value.opsz)}`, `variant: '${value.variant}'`];
@@ -117,7 +121,7 @@ function updateDetail() {
   highlight(); message('export-status');
   const url = new URL(location.href); url.searchParams.set('icon', selectedId); url.searchParams.set('variant', variant);
   if (familyId) url.searchParams.set('family', familyId); else url.searchParams.delete('family');
-  history.replaceState(null, '', url);
+  if (url.href !== location.href) history.replaceState(null, '', url);
 }
 async function choose(id: string, requestedFamily?: string, present = true) {
   const entry = byId.get(id); if (!entry) return;
