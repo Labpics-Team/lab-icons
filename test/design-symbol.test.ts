@@ -178,7 +178,13 @@ it('keeps straight stroke ends when the optical width grows, including the expor
   const heavy = compileDesignSpec(opticalBar({ weight: 600 }), { icon });
   expect(heavy.parts[0]!.d).toBe('M0.05 0.5L0.95 0.5');
   expect(() => compileDesignSpec(opticalBar({ weight: 600 }, 'round'), { icon })).toThrow(/canvas-containment/);
-  const symbol = compileDesignSymbol({ icon, master: at => opticalBar(at) });
+  const symbol = compileDesignSymbol({
+    icon, master: at => {
+      const master = opticalBar(at);
+      return { ...master, parts: [{ ...master.parts[0]!, anchor: 'center' }] };
+    },
+    gestures: { 'half-turn': { duration: 300, tracks: [{ partId: 'bar', property: 'rotate', stops: [[0, 0], [1, 180]] }] } },
+  });
   for (const weight of [300, 500, 600]) {
     const position = { size: 16, weight, opsz: 32 };
     const [bar] = resolveSymbolPose(symbol, position).paints;
@@ -186,7 +192,11 @@ it('keeps straight stroke ends when the optical width grows, including the expor
     expect(bar!.strokeWidth).toBeCloseTo(24 * (.04 + (weight - 300) * .0003), 9);
     expect(renderIcon(symbol, position)).toContain('stroke-linecap="butt"');
   }
-  for (const options of [{ weight: 600 }, { transition: { from: { weight: 300 }, to: { weight: 600 } } }]) {
+  for (const options of [
+    { weight: 600 },
+    { transition: { from: { weight: 300 }, to: { weight: 600 } } },
+    { weight: 600, gesture: 'half-turn', reducedMotion: true },
+  ]) {
     const lottie = exportLottie(symbol, options);
     expect(lottie.ok).toBe(true);
     if (!lottie.ok) throw new Error(lottie.reason.message);

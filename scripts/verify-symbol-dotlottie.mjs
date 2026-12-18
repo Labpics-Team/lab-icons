@@ -17,6 +17,7 @@ import { DotLottie } from '@lottiefiles/dotlottie-web';
 import { exportLottie, packDotLottie } from '@labpics/icons/lottie';
 import calendar from '@labpics/icons/symbols/calendar-number';
 import time from '@labpics/icons/symbols/time';
+import reload from '@labpics/icons/symbols/reload';
 import checkmark from '@labpics/icons/symbols/checkmark-circle';
 import volume from '@labpics/icons/states/volume';
 DotLottie.setWasmUrl('data:application/wasm;base64,${wasm}');
@@ -28,6 +29,15 @@ async function mount(data, width, height) {
     renderConfig: { devicePixelRatio: 1, autoResize: false, freezeOnOffscreen: false } });
   await new Promise((resolve, reject) => { player.addEventListener('load', resolve); player.addEventListener('loadError', reject); });
   return { player, canvas, dispose() { player.destroy(); canvas.remove(); } };
+}
+const readPixels = canvas => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+function comparePixels(a, b) {
+  let maximum = 0, ink = 0;
+  for (let index = 0; index < a.length; index++) {
+    maximum = Math.max(maximum, Math.abs(a[index] - b[index]));
+    if (index % 4 === 3) ink += a[index];
+  }
+  return { maximum, ink };
 }
 const alphaAt = (pixels, animation) => (x, y) => {
   const [offsetX, offsetY] = animation.meta.labIcons.offset;
@@ -57,18 +67,15 @@ async function run() {
       assert(still.ok, JSON.stringify(still));
       const { animation: initial } = still;
       const rest = await mount(JSON.stringify(initial), initial.w * 4, initial.h * 4);
-      const pixels = rest.canvas.getContext('2d').getImageData(0, 0, rest.canvas.width, rest.canvas.height).data;
-      reference = alphaAt(pixels, initial);
+      reference = alphaAt(readPixels(rest.canvas), initial);
       rest.dispose();
     }
     const inks = [];
     for (const progress of [0, .125, .25, .437, .5, .75, 1]) {
       const frame = animation.meta.labIcons.terminalFrame * progress;
       zip.player.setFrame(frame); json.player.setFrame(frame);
-      const a = zip.canvas.getContext('2d').getImageData(0, 0, width, height).data;
-      const b = json.canvas.getContext('2d').getImageData(0, 0, width, height).data;
-      let maximum = 0, ink = 0;
-      for (let index = 0; index < a.length; index++) { maximum = Math.max(maximum, Math.abs(a[index] - b[index])); if (index % 4 === 3) ink += a[index]; }
+      const a = readPixels(zip.canvas), b = readPixels(json.canvas);
+      const { maximum, ink } = comparePixels(a, b);
       verifyInk?.(alphaAt(a, animation), variant, progress, reference);
       receipts.push({ symbol: symbol.id, variant, motion: request.gesture ?? 'transition', progress, maximum, ink, archiveBytes: packed.length });
       inks.push(ink);
@@ -78,6 +85,20 @@ async function run() {
     assert(new Set(inks).size > 1, 'setFrame must change the rendered pose');
     if (symbol === checkmark) assert(variant === 'filled' ? inks[0] > inks.at(-1) : inks[0] < inks.at(-1), 'draw must subtract in Filled and add in Outline');
     zip.dispose(); json.dispose();
+  }
+  // An ordinary player fits the archive to the app's slot, not to logicalViewBox.
+  for (const variant of ['outline', 'filled']) {
+    const optics = { variant, size: 16, weight: 500, opsz: 'auto' };
+    const still = exportLottie(reload, optics);
+    const reduced = exportLottie(reload, { ...optics, gesture: 'cycle', reducedMotion: true });
+    assert(still.ok && reduced.ok, 'Reload must export both static and reduced poses');
+    const packed = packDotLottie(reduced.animation);
+    const expected = await mount(JSON.stringify(still.animation), 160, 160);
+    const actual = await mount(packed.buffer, 160, 160);
+    const { maximum, ink } = comparePixels(readPixels(actual.canvas), readPixels(expected.canvas));
+    assert(ink > 0 && maximum === 0, 'Frozen Reload must keep the size and position of the visible ' + variant + ' pose');
+    receipts.push({ symbol: reload.id, variant, motion: 'reduced-motion', progress: 1, maximum, ink, archiveBytes: packed.length });
+    actual.dispose(); expected.dispose();
   }
   window.result = receipts;
 }
@@ -93,7 +114,7 @@ try {
   await page.setContent(`<!doctype html><html><body><script type="module">${bundle.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script></body></html>`);
   await page.waitForFunction(() => window.result || window.failure, undefined, { timeout: 60000 });
   const result = await page.evaluate(() => window.result ?? { error: window.failure });
-  assert(Array.isArray(result), JSON.stringify(result)); assert.equal(result.length, 84);
+  assert(Array.isArray(result), JSON.stringify(result)); assert.equal(result.length, 86);
   writeFileSync(join(output, 'receipt.json'), JSON.stringify(result, null, 2) + '\n');
   const summary = { player: '@lottiefiles/dotlottie-web@0.83.2', browser: browser.version(), comparisons: result.length, maxDelta: Math.max(...result.map(item => item.maximum)) };
   writeFileSync(join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');

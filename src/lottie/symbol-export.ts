@@ -1,6 +1,6 @@
 import type { IconSymbol, IconVariant, RenderIconOptions, SymbolGesture } from '../render/index.js';
 import { resolveSymbolPose, symbolGeometryTransition, type PreparedSymbolPart } from '../render/pose.js';
-import { sampleSymbolTrack, sampleSymbolEffectValue, sampleSymbolTransition, symbolCoverageAlpha,
+import { sampleSymbolTrack, sampleSymbolTransition, symbolCoverageAlpha,
   symbolPoseChannels, symbolRest, type SymbolPaintPose } from '../motion/symbol-sampler.js';
 import { numericLottieContours } from './numeric-path.js';
 import type { LottieAnimation, LottieCapabilities, LottieExportRequest, LottieExportResult, LottieRefusalCode } from './types.js';
@@ -10,7 +10,7 @@ const renderKeys = ['variant', 'size', 'weight', 'opsz', 'state', 'date', 'timeZ
 const requestKeys = new Set<string>([...renderKeys, 'gesture', 'duration', 'from', 'to', 'reducedMotion', 'color', 'frameRate', 'transition']);
 const fixed = (k: unknown) => ({ a: 0, k });
 const identity = () => ({ o: fixed(100), r: fixed(0), p: fixed([0, 0, 0]), a: fixed([0, 0, 0]), s: fixed([100, 100, 100]) });
-const scalarFrame = (t: number, values: readonly number[]) => ({ t, s: [...values],
+const scalarFrame = (t: number, values: number[]) => ({ t, s: values,
   i: { x: values.map(() => 1), y: values.map(() => 1) }, o: { x: values.map(() => 0), y: values.map(() => 0) } });
 const renderOptions = (request: RenderIconOptions): RenderIconOptions => Object.fromEntries(renderKeys
   .filter(key => request[key] !== undefined).map(key => [key, request[key]]));
@@ -87,10 +87,10 @@ function makeTimeline(symbol: IconSymbol, request: LottieExportRequest) {
     if (!poses) {
       poses = bindings.map(binding => {
         const pose = { ...binding.initial };
-        if (transition) sampleSymbolTransition(pose, binding.initial, binding.present, p, symbolPoseChannels);
+        if (transition) sampleSymbolTransition(pose, binding.initial, binding.present, p);
         if (gesture) for (const track of gesture.tracks) if (track.partId === binding.prepared.part.id) {
-          const base = sampleSymbolTrack(track, from, linear);
-          pose[track.property] = sampleSymbolEffectValue(track, from + (to - from) * p, p, base, base, !!linear, false);
+          // A file has no previous live pose to reconcile.
+          pose[track.property] = sampleSymbolTrack(track, from + (to - from) * p, linear);
           if (!Number.isFinite(pose[track.property])) throw new RangeError('Gesture exceeds finite coordinates');
         }
         return pose;
@@ -99,15 +99,17 @@ function makeTimeline(symbol: IconSymbol, request: LottieExportRequest) {
     }
     return poses;
   };
-  return { first, last, bindings, geometry, geometryAt, sample, stops: [...stops].sort((a, b) => a - b), duration, from, to, gestureName, gesture };
+  return { last, bindings, geometry, geometryAt, sample, stops: [...stops].sort((a, b) => a - b), duration, from, to, gestureName, gesture };
 }
 
+const constantProperty = (value: number[]) => fixed(value.length === 1 ? value[0] : value);
+
 /** Linear tracks stay exact; normalized crossfade coverage is adaptively baked. */
-function property(timeline: Timeline, terminalFrame: number, sample: (progress: number) => readonly number[]) {
-  if (!terminalFrame) { const value = sample(1); return fixed(value.length === 1 ? value[0] : [...value]); }
+function property(timeline: Timeline, terminalFrame: number, sample: (progress: number) => number[]) {
+  if (!terminalFrame) return constantProperty(sample(1));
   const initial = sample(0);
-  const entries: [number, readonly number[]][] = [[0, initial]];
-  const append = (left: number, a: readonly number[], right: number, b: readonly number[], depth: number) => {
+  const entries: [number, number[]][] = [[0, initial]];
+  const append = (left: number, a: number[], right: number, b: number[], depth: number) => {
     if (depth < 12) {
       const middle = (left + right) / 2, m = sample(middle);
       if (m.some((value, index) => Math.abs(value - (a[index]! + b[index]!) / 2) > .0001)) {
@@ -123,29 +125,42 @@ function property(timeline: Timeline, terminalFrame: number, sample: (progress: 
     append(left, a, right, sample(right), 0);
   }
   if (entries.every(([, value]) => value.every((component, index) => component === initial[index]))) {
-    return fixed(initial.length === 1 ? initial[0] : [...initial]);
+    return constantProperty(initial);
   }
   return { a: 1, k: entries.map(([progress, value]) => scalarFrame(progress * terminalFrame, value)) };
 }
 
 function canvasBounds(timeline: Timeline) {
   let minX = 0, minY = 0, maxX = 24, maxY = 24;
-  for (const [bindingIndex, binding] of timeline.bindings.entries()) for (const prepared of [binding.start, binding.prepared]) {
-    const { coordinates, anchor, offsetX, strokeWidth, part } = prepared;
-    const tracks = timeline.gesture?.tracks.filter(track => track.partId === part.id) ?? [];
-    const rotate = tracks.some(track => track.property === 'rotate');
-    const flat = !rotate && part.flatStroke;
-    const poseValues = timeline.stops.map(progress => timeline.sample(progress)[bindingIndex]!);
-    const xs = poseValues.map(pose => pose.x), ys = poseValues.map(pose => pose.y);
-    const width = (strokeWidth ?? 0) / 2;
-    for (let index = 0; index < coordinates.length; index += 2) {
-      const x = coordinates[index]!, y = coordinates[index + 1]!;
-      const radius = rotate ? Math.hypot(x - anchor[0], y - anchor[1]) + width : width;
-      const inkX = flat ? radius * flat[0] : radius, inkY = flat ? radius * flat[1] : radius;
-      minX = Math.min(minX, (rotate ? anchor[0] : x) - inkX + offsetX + Math.min(...xs));
-      maxX = Math.max(maxX, (rotate ? anchor[0] : x) + inkX + offsetX + Math.max(...xs));
-      minY = Math.min(minY, (rotate ? anchor[1] : y) - inkY + Math.min(...ys));
-      maxY = Math.max(maxY, (rotate ? anchor[1] : y) + inkY + Math.max(...ys));
+  const stops = timeline.duration ? timeline.stops : [1];
+  for (const [index, { start, prepared }] of timeline.bindings.entries()) {
+    const poses = stops.map(progress => timeline.sample(progress)[index]!);
+    const rotation = poses[0]!.rotate, turning = poses.some(pose => pose.rotate !== rotation);
+    const angle = (rotation % 360) * Math.PI / 180;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    const xs = poses.map(pose => pose.x), ys = poses.map(pose => pose.y);
+    const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
+    for (const { coordinates, anchor: [ax, ay], offsetX, strokeWidth, part } of timeline.duration ? [start, prepared] : [prepared]) {
+      const width = (strokeWidth ?? 0) / 2;
+      const flat = !turning && part.flatStroke;
+      const c = Math.abs(cos), s = Math.abs(sin);
+      const padX = flat ? Math.min(1, flat[0] * c + flat[1] * s) : 1;
+      const padY = flat ? Math.min(1, flat[1] * c + flat[0] * s) : 1;
+      for (let point = 0; point < coordinates.length; point += 2) {
+        let x = coordinates[point]!, y = coordinates[point + 1]!, radius = width;
+        const dx = x - ax, dy = y - ay;
+        if (turning) {
+          radius += Math.hypot(dx, dy);
+          x = ax; y = ay;
+        } else if (angle) {
+          x = ax + dx * cos - dy * sin;
+          y = ay + dx * sin + dy * cos;
+        }
+        minX = Math.min(minX, x - radius * padX + offsetX + left);
+        maxX = Math.max(maxX, x + radius * padX + offsetX + right);
+        minY = Math.min(minY, y - radius * padY + top);
+        maxY = Math.max(maxY, y + radius * padY + bottom);
+      }
     }
   }
   const origin = [Math.floor(minX), Math.floor(minY)];
@@ -180,7 +195,7 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
     const layers: Record<string, unknown>[] = [];
     let layerId = 0;
     const layer = (name: string, extra: Record<string, unknown> = {}) => ({ ddd: 0, ind: ++layerId, ty: 4, nm: name, sr: 1, ip: 0, op, st: 0, bm: 0, ks: identity(), ...extra });
-    const prop = (sample: (progress: number) => readonly number[]) => property(timeline, terminalFrame, sample);
+    const prop = (sample: (progress: number) => number[]) => property(timeline, terminalFrame, sample);
     for (const indices of scopes.values()) {
       const isolated = timeline.bindings[indices[0]!]!.prepared.part.layer !== undefined;
       const groupAlpha = (p: number) => Math.max(...indices.map(index => timeline.sample(p)[index]!.alpha));
