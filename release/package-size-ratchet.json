@@ -32,19 +32,20 @@
    ]
   },
   "dist/authoring/index.js": {
-   "baselineBytes": 50804,
-   "baselineGzipBytes": 19674,
+   "baselineBytes": 50102,
+   "baselineGzipBytes": 19337,
    "maxBytes": 70596,
    "maxGzipBytes": 19674,
    "allowedModules": [
     "src/authoring/design-spec.ts",
     "src/authoring/design-symbol.ts",
+    "src/authoring/index.ts",
     "src/core/anatomy-gen.js",
     "src/core/annulus-content-geometry.js",
     "src/core/glyph-operators.js",
     "src/core/optical-compile.js",
     "src/core/path-data.js",
-    "src/ir/render.ts",
+    "src/core/stroke-bounds.ts",
     "src/ir/sha256.ts",
     "src/ir/svg-assembly.ts"
    ],
@@ -243,8 +244,8 @@
    ]
   },
   "dist/export/lottie.js": {
-   "baselineBytes": 28265,
-   "baselineGzipBytes": 12727,
+   "baselineBytes": 28235,
+   "baselineGzipBytes": 12719,
    "maxBytes": 39655,
    "maxGzipBytes": 14626,
    "allowedModules": [
@@ -7766,7 +7767,7 @@
   },
   "dist/render/index.js": {
    "baselineBytes": 6548,
-   "baselineGzipBytes": 2918,
+   "baselineGzipBytes": 2919,
    "maxBytes": 8990,
    "maxGzipBytes": 3277,
    "allowedModules": [

@@ -105,16 +105,23 @@ function makeTimeline(symbol: IconSymbol, request: LottieExportRequest) {
 /** Linear tracks stay exact; normalized crossfade coverage is adaptively baked. */
 function property(timeline: Timeline, terminalFrame: number, sample: (progress: number) => readonly number[]) {
   if (!terminalFrame) { const value = sample(1); return fixed(value.length === 1 ? value[0] : [...value]); }
-  const values = new Map<number, readonly number[]>();
-  const at = (t: number) => { let value = values.get(t); if (!value) { value = sample(t); values.set(t, value); } return value; };
-  const refine = (left: number, right: number, depth: number) => {
-    const a = at(left), b = at(right), middle = (left + right) / 2, m = sample(middle);
-    if (depth < 12 && m.some((value, index) => Math.abs(value - (a[index]! + b[index]!) / 2) > .0001)) {
-      values.set(middle, m); refine(left, middle, depth + 1); refine(middle, right, depth + 1);
+  const initial = sample(0);
+  const entries: [number, readonly number[]][] = [[0, initial]];
+  const append = (left: number, a: readonly number[], right: number, b: readonly number[], depth: number) => {
+    if (depth < 12) {
+      const middle = (left + right) / 2, m = sample(middle);
+      if (m.some((value, index) => Math.abs(value - (a[index]! + b[index]!) / 2) > .0001)) {
+        append(left, a, middle, m, depth + 1);
+        append(middle, m, right, b, depth + 1);
+        return;
+      }
     }
+    entries.push([right, b]);
   };
-  for (let index = 1; index < timeline.stops.length; index++) refine(timeline.stops[index - 1]!, timeline.stops[index]!, 0);
-  const entries = [...values].sort(([a], [b]) => a - b), initial = entries[0]![1];
+  for (const right of timeline.stops.slice(1)) {
+    const [left, a] = entries.at(-1)!;
+    append(left, a, right, sample(right), 0);
+  }
   if (entries.every(([, value]) => value.every((component, index) => component === initial[index]))) {
     return fixed(initial.length === 1 ? initial[0] : [...initial]);
   }
@@ -127,16 +134,18 @@ function canvasBounds(timeline: Timeline) {
     const { coordinates, anchor, offsetX, strokeWidth, part } = prepared;
     const tracks = timeline.gesture?.tracks.filter(track => track.partId === part.id) ?? [];
     const rotate = tracks.some(track => track.property === 'rotate');
+    const flat = !rotate && part.flatStroke;
     const poseValues = timeline.stops.map(progress => timeline.sample(progress)[bindingIndex]!);
     const xs = poseValues.map(pose => pose.x), ys = poseValues.map(pose => pose.y);
     const width = (strokeWidth ?? 0) / 2;
     for (let index = 0; index < coordinates.length; index += 2) {
       const x = coordinates[index]!, y = coordinates[index + 1]!;
       const radius = rotate ? Math.hypot(x - anchor[0], y - anchor[1]) + width : width;
-      minX = Math.min(minX, (rotate ? anchor[0] : x) - radius + offsetX + Math.min(...xs));
-      maxX = Math.max(maxX, (rotate ? anchor[0] : x) + radius + offsetX + Math.max(...xs));
-      minY = Math.min(minY, (rotate ? anchor[1] : y) - radius + Math.min(...ys));
-      maxY = Math.max(maxY, (rotate ? anchor[1] : y) + radius + Math.max(...ys));
+      const inkX = flat ? radius * flat[0] : radius, inkY = flat ? radius * flat[1] : radius;
+      minX = Math.min(minX, (rotate ? anchor[0] : x) - inkX + offsetX + Math.min(...xs));
+      maxX = Math.max(maxX, (rotate ? anchor[0] : x) + inkX + offsetX + Math.max(...xs));
+      minY = Math.min(minY, (rotate ? anchor[1] : y) - inkY + Math.min(...ys));
+      maxY = Math.max(maxY, (rotate ? anchor[1] : y) + inkY + Math.max(...ys));
     }
   }
   const origin = [Math.floor(minX), Math.floor(minY)];
