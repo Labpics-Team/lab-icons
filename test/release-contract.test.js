@@ -48,6 +48,7 @@ const DECLARATIONS = Object.freeze({
   'dist/ir/author-capsule-types.d.ts': "import type { AuthorSourceProvenance } from './author-provenance.js';\nexport interface AuthorCapsuleVariationProvenance { readonly author: AuthorSourceProvenance }\n",
   'dist/ir/request.d.ts': "export type GlyphModelErrorCode = 'CANDIDATES_REQUIRED';\n",
   'dist/ir/render.d.ts': "import type { GlyphIR } from './glyph-types.js';\nexport declare function renderGlyphSvg(glyph: GlyphIR): string;\n",
+  'dist/authoring/compose.d.ts': "import type { IconSymbol } from '../render/index.js';\nexport declare function exportCompose(symbol: IconSymbol, options: { packageName: string }): { source: string };\n",
   'dist/authoring/index.d.ts': "export { compileDesignSpec } from './design-spec.js';\nexport { compileDesignSymbol } from './design-symbol.js';\n",
   'dist/authoring/design-symbol.d.ts': "import type { IconSymbol } from '../render/index.js';\nimport type { DesignSpec } from './design-spec.js';\nexport declare function compileDesignSymbol(master: () => DesignSpec): IconSymbol;\n",
   'dist/authoring/design-spec.d.ts': "import type { GlyphIR } from '../ir/glyph-types.js';\nexport type { SymbolSource } from './symbol-source.js';\nexport declare function compileDesignSpec(spec: unknown): GlyphIR;\nexport interface DesignSpec { readonly version: 1 }\n",

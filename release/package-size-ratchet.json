@@ -1,6 +1,29 @@
 {
  "version": 1,
  "artifacts": {
+  "dist/authoring/compose.d.ts": {
+   "baselineBytes": 583,
+   "baselineGzipBytes": 344,
+   "maxBytes": 583,
+   "maxGzipBytes": 344,
+   "allowedModules": [],
+   "forbiddenNeedles": [
+    "sourceMappingURL"
+   ]
+  },
+  "dist/authoring/compose.js": {
+   "baselineBytes": 5849,
+   "baselineGzipBytes": 2667,
+   "maxBytes": 5852,
+   "maxGzipBytes": 2671,
+   "allowedModules": [
+    "src/authoring/compose.ts",
+    "src/authoring/kotlin.js"
+   ],
+   "forbiddenNeedles": [
+    "sourceMappingURL"
+   ]
+  },
   "dist/authoring/design-spec.d.ts": {
    "baselineBytes": 7567,
    "baselineGzipBytes": 2132,

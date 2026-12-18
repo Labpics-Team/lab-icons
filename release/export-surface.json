@@ -670,6 +670,9 @@
     "parseDesignSpec",
     "renderGlyphSvg"
   ],
+  "./authoring/compose": [
+    "exportCompose"
+  ],
   "./content-variations/alert-circle": [
     "filled",
     "glyph",
