@@ -59,12 +59,9 @@ function masterAt(options: DesignSymbolOptions, variant: IconVariant, weight: nu
       const strokeWidth = part.paint.kind === 'stroke' ? part.paint.strokeWidth * span : undefined;
       const box = pathBBox(d) as Bounds, half = (strokeWidth ?? 0) / 2;
       bounds.set(part.id, { minX: box.minX - half, minY: box.minY - half, maxX: box.maxX + half, maxY: box.maxY + half });
-      return { d, fillRule: part.fillRule ?? undefined, strokeWidth, strokeLinecap: part.paint.kind === 'stroke' ? part.paint.linecap : undefined };
+      return { d, strokeWidth, strokeLinecap: part.paint.kind === 'stroke' ? part.paint.linecap : undefined };
     });
-    const paths = glyph.composition.kind === 'compound'
-      ? [{ d: individual.map(part => part.d).join(''), fillRule: glyph.composition.fillRule }]
-      : individual;
-    return { weight, opsz, glyph, paths, bounds };
+    return { weight, opsz, glyph, paths: individual, bounds };
   } catch (error) {
     if (error instanceof DesignSpecError) throw new DesignSpecError(error.code, `${at}.${error.at}`, error.message);
     throw new DesignSpecError('INVALID_VALUE', at, error instanceof Error ? error.message : String(error));
@@ -155,8 +152,17 @@ function compileVariant(options: DesignSymbolOptions, axes: OpticalAxes, variant
   for (const master of grid) check(shapeKey(master.glyph) === structure, `${variant} ${master.weight}/${master.opsz}`,
     'части, порядок, композиция и правила просветов не меняются между опорами');
   checkInk(grid, variant);
+  // A zero-radius rectangle has the same four corners as its rounded masters.
+  // Retain correspondence only for that family; the neutral SVG stays exact.
+  const rounded = source.glyph.parts.map((_, i) => grid.some(item => item.glyph.parts[i]!.topologySignature === 'MLALALALAZ'));
+  const masters = grid.map(({ weight, opsz, glyph, paths }) => {
+    const parts = paths.map((path, i) => rounded[i] && glyph.parts[i]!.topologySignature === 'MLLLZ'
+      ? { ...path, d: cubicPathData(glyph.parts[i]!.d, span, true) as string } : path);
+    return { weight, opsz, paths: composition.kind === 'compound'
+      ? [{ d: parts.map(part => part.d).join(''), fillRule: composition.fillRule }] : parts };
+  });
   let paths: readonly OpticalPath[];
-  try { paths = compileOpticalGrid({ axes, source: source.paths, masters: grid }).paths; }
+  try { paths = compileOpticalGrid({ axes, source: masters[4]!.paths, masters }).paths; }
   catch (error) { throw new DesignSpecError('INVALID_VALUE', variant, error instanceof Error ? error.message : String(error)); }
   // Instances of distinct client drawings of the same symbol must not share SVG mask IDs.
   const key = `${options.icon}/${variant}/${sha256Hex(JSON.stringify([structure, paths]))}`;

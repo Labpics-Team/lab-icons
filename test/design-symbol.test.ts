@@ -103,3 +103,21 @@ it('does not silently invent motion for disjoint parts or hide a missing axis su
   const symbol = compileDesignSymbol({ icon: 'pair', master: line, axes: { weight: [250, 400, 650], opsz: [16, 20, 32] } });
   expect(renderIcon(symbol)).toBe(compileDesignSpec(line({ variant: 'outline', weight: 400, opsz: 20 }), { icon: 'pair', size: 20 }).svg);
 });
+
+function compactTile({ opsz }: Position): DesignSpec {
+  const tile = ring();
+  return { ...tile, parts: [{ ...tile.parts[0]!, geometry: { kind: 'rect', center: 'center',
+    width: .56, height: .32, cornerRadius: opsz === 24 ? 0 : .16 } }, tile.parts[1]!] };
+}
+
+it('keeps an exact sharp neutral frame while sharing optical corners with a fully rounded frame', () => {
+  const icon = 'compact-tile';
+  const compound = (at: Position): DesignSpec => ({ ...compactTile(at),
+    composition: { kind: 'compound', fillRule: 'evenodd' }, decorators: [] });
+  const tile = compileDesignSymbol({ icon, master: compound });
+  const neutral = compileDesignSpec(compound({ variant: 'filled', weight: 400, opsz: 24 }), { icon, variant: 'filled' });
+  expect(renderIcon(tile, { variant: 'filled' })).toBe(neutral.svg);
+  expect(exportLottie(tile, { variant: 'filled', transition: { from: { opsz: 24 }, to: { opsz: 48 } } }).ok).toBe(true);
+  expect(() => compileDesignSymbol({ icon, master: at => at.opsz === 48
+    ? { ...compound(at), parts: ring().parts } : compound(at) })).toThrow(/correspondence or paint/);
+});

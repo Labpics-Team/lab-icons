@@ -83,7 +83,12 @@ const cases = corpus ? symbols.map(symbol => ({ name: symbol.id, symbol, options
     options: { size: 16, weight: 526, opsz: 16, gesture: 'scan' } },
   { name: 'own-filled-scan', symbol: createBeacon({ corner: .55 }), variant: 'filled', semantic: true,
     options: { size: 48, weight: 462, opsz: 48, gesture: 'scan', from: .8, to: .1 } },
-  { name: 'own-optics-transition', symbol: beacon, semantic: true,
+  { name: 'own-optics-transition', semantic: true, symbol: compileDesignSymbol({ icon: 'client-beacon',
+    master: at => {
+      const spec = beaconMaster(at, .55);
+      return at.opsz !== 16 || at.variant === 'outline' ? spec : { ...spec, parts: spec.parts.map(part =>
+        part.id === 'window' ? { ...part, geometry: { ...part.geometry, cornerRadius: 0 } } : part) };
+    } }),
     options: { transition: { from: { weight: 300, opsz: 48 }, to: { weight: 600, opsz: 16 } } } },
   { name: 'calendar-static', symbol: calendar, options: { date: date(28), timeZone: 'UTC' } },
   { name: 'independent-paints', symbol: database, options: {} },
