@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
 import { assertRemoteBenchmark } from './measurement.js';
-import { authoringTutorialExample, authoringTutorialSource } from '../lib/authoring-tutorial.js';
+import { authoringComposeSource, authoringTutorialExample, authoringTutorialSource } from '../lib/authoring-tutorial.js';
 export { authoringTutorialExample } from '../lib/authoring-tutorial.js';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -102,7 +102,7 @@ export async function verifyAuthoringConsumer({ browser, prepared, origin, outdi
     '--target', 'es2022', '--lib', 'es2022,dom', typeSource],
   { cwd: prepared.consumer, stdio: 'inherit', windowsHide: true });
   const source = join(prepared.consumer, 'authoring-tutorial.ts');
-  const program = `${authoringTutorialSource(example)}
+  const program = `${authoringComposeSource(authoringTutorialSource(example))}
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { DesignSpecError, renderGlyphSvg } from '@labpics/icons/authoring';
@@ -126,7 +126,7 @@ for (const [index, part] of glyph.parts.entries()) {
 const renderings = [16,24,48].map(size => ({ size, svg: renderGlyphSvg(
   compileDesignSpec(spec, { icon: beacon.id, size }), { instanceId: 'docs-' + size }),
 }));
-writeFileSync(process.argv[2], JSON.stringify({ glyph, spec, renderings, refusals: 3 }));
+writeFileSync(process.argv[2], JSON.stringify({ glyph, spec, renderings, compose: kotlin, refusals: 3 }));
 `;
   writeFileSync(source, program);
   const executable = join(prepared.consumer, 'authoring-tutorial.mjs');
@@ -134,6 +134,7 @@ writeFileSync(process.argv[2], JSON.stringify({ glyph, spec, renderings, refusal
     format: 'esm', target: 'es2022', metafile: true, logLevel: 'silent' });
   const inputs = Object.keys(compiled.metafile.inputs).map(path => path.replaceAll('\\', '/'));
   assert(inputs.some(path => path.endsWith('/dist/authoring/index.js')), 'tutorial не импортировал installed authoring entrypoint');
+  assert(inputs.some(path => path.endsWith('/dist/authoring/compose.js')), 'sample не импортировал installed Compose exporter');
   assert(!inputs.some(path => /catalog\.json|anatomy\.json|\/dist\/(?:motion|lottie)\//.test(path)), 'authoring импортировал чужой каталог или motion');
   const material = join(output, 'authoring-material.json');
   execFileSync(process.execPath, [executable, material], { cwd: prepared.consumer, stdio: 'inherit', windowsHide: true });
@@ -184,6 +185,6 @@ writeFileSync(process.argv[2], JSON.stringify({ glyph, spec, renderings, refusal
       glyphDigest: result.glyph.provenance.specSha256, refusals: result.refusals, observed,
       scope: 'installed public tutorial -> compile -> exported static SVG; no optical-axis or performance claim', complete: true };
     writeFileSync(join(output, 'authoring-consumer.json'), JSON.stringify(report, null, 2));
-    return report;
+    return { report, compose: result.compose };
   } finally { await page.close(); }
 }

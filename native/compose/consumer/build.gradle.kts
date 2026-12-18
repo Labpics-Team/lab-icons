@@ -15,9 +15,12 @@ val generateAuthoringSample by tasks.registering(Exec::class) {
     outputs.dir(authoringSample)
     commandLine("node", "native/compose/scripts/generate-authoring-sample.mjs", authoringSample.get().asFile.absolutePath)
 }
+val verifiedAuthoring = providers.gradleProperty("verifiedAuthoring").map { file(it) }
 kotlin {
     jvmToolchain(21)
-    sourceSets.named("main") { kotlin.srcDir(files(authoringSample).builtBy(generateAuthoringSample)) }
+    sourceSets.named("main") {
+        kotlin.srcDir(if (verifiedAuthoring.isPresent) verifiedAuthoring else files(authoringSample).builtBy(generateAuthoringSample))
+    }
 }
 dependencies {
     implementation("pics.lab:icons-compose:${providers.gradleProperty("iconsVersion").get()}")

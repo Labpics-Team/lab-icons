@@ -18,3 +18,11 @@ const { axes } = beacon.data;
 const spec = beaconMaster({ variant: 'outline', weight: axes.weight[1], opsz: axes.opsz[1] });
 const glyph = compileDesignSpec(spec, { icon: beacon.id, size: axes.opsz[1] });`;
 }
+
+export function authoringComposeSource(example) {
+  return `${example}
+import { exportCompose } from '@labpics/icons/authoring/compose';
+const packageName = 'client.icons';
+export const kotlin = [exportCompose(beacon, { packageName, name: 'focus-beacon' }),
+  exportCompose(createBeacon({ corner: .55 }), { packageName, name: 'client-beacon-2' })];`;
+}
