@@ -4,7 +4,7 @@ import { analyzeConsumerReport } from '../scripts/bench/report-analysis.js';
 const bundle = (label, size) => ({ label, rawBytes: size, gzipBytes: size, brotliBytes: size, retainedInputs: [{ file: '/installed/dist/symbols/accessibility.js', bytesInOutput: size }] });
 const rows = label => [1, 4].map(slowdown => ({ label, count: 1, slowdown, observations: Array(3).fill({ coldImportToUsefulRenderMs: label === 'literal' ? 10 : 1 }) }));
 const pair = variant => ({ icon: 'accessibility', variant, artifact: 'a'.repeat(64), svgSha256: 'b'.repeat(64),
-  bundles: [bundle('literal', 100), bundle('imported', 100)], browser: [...rows('literal'), ...rows('imported')] });
+  bundles: [bundle('literal', 100), bundle('imported', 100), bundle('root', 100)], browser: [...rows('literal'), ...rows('imported')] });
 
 describe('наблюдения не подменяют BENCH qualification', () => {
   it('одного запуска достаточно для контроля размера, но недостаточно для оценки скорости', () => {
@@ -32,6 +32,21 @@ describe('наблюдения не подменяют BENCH qualification', () 
     expect(analyzeConsumerReport({ staticPairs: [source] }).staticPairs[0].staticRuntime.verdict).toBe('FAIL');
     source.bundles[1].retainedInputs = [{ file: '/installed/dist/ir/index.js', bytesInOutput: 1 }];
     expect(analyzeConsumerReport({ staticPairs: [source] }).staticPairs[0].staticRuntime.verdict).toBe('FAIL');
+  });
+  it('uses the same budget for the installed root even when the per-symbol route stays small', () => {
+    const source = pair('outline');
+    source.bundles[2] = bundle('root', 105);
+    const healthy = analyzeConsumerReport({ staticPairs: [source] });
+    expect(healthy.staticPairs[0].rootImport.byteOverhead.verdict).toBe('PASS');
+    source.bundles[2] = bundle('root', 106);
+    const heavy = analyzeConsumerReport({ staticPairs: [source] });
+    expect(heavy.staticPairs[0].byteOverhead.verdict).toBe('PASS');
+    expect(heavy.staticPairs[0].rootImport.byteOverhead.verdict).toBe('FAIL');
+    expect(heavy.benchmarkVerdict).toBe('FAIL');
+    source.bundles.pop();
+    const missing = analyzeConsumerReport({ staticPairs: [source] });
+    expect(missing.staticPairs[0].rootImport.byteOverhead.verdict).toBe('INCOMPLETE');
+    expect(missing.benchmarkVerdict).toBe('FAIL');
   });
   it('не сравнивает geometry-confounded lane как cold speedup', () => {
     const changed = { id: 'current-author-time', lane: 'current-author', kind: 'glyph', comparison: { sameGeometryComparison: false, attribution: 'geometry-and-representation-confounded' },

@@ -59,7 +59,7 @@ const bundle = { totalBytes: irBytes.length, moduleByteAttribution: 'unavailable
 const staticSrc = readFileSync(join(ROOT, 'dist', 'index.js'));
 const consumerBudgets = {
   comment:
-    'SIZE-01: цена потребителю по маршрутам импорта; one-icon цену доказывает check-treeshake (rollup), здесь замер полных артефактов',
+    'SIZE-01: размеры полных артефактов; один SVG проверяет benchmark установленного пакета',
   fullStaticCatalog: { raw: staticSrc.length, gzip: gzipSync(staticSrc).length },
   glyphRuntime: {
     raw: irBytes.length,

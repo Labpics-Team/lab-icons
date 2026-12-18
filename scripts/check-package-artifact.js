@@ -628,6 +628,7 @@ export function checkPackageArtifact({
         `import { observeAuthorGlyph, validateAuthorObservation } from ${JSON.stringify(pathToFileURL(join(cleanSource, 'scripts/bench/author-oracle.js')).href)};\n` +
         `import { matchesAuthoredCapsulePath } from ${JSON.stringify(pathToFileURL(join(cleanSource, 'scripts/bench/explorer-journey.js')).href)};\n` +
         `import { accessibilityOutline } from '@labpics/icons';\n` +
+        `import { outline as accessibilitySymbolOutline } from '@labpics/icons/symbols/accessibility';\n` +
         `import * as fullIr from '@labpics/icons/ir';\n` +
         `import { axisNames, calendarNumberGlyph, glyph, glyphCapabilities, iconDesignContract, iconIds } from '@labpics/icons/ir';\n` +
         `import { buildDirectionalArrow } from '@labpics/icons/ir/recipes';\n` +
@@ -640,7 +641,7 @@ export function checkPackageArtifact({
         `const exportedClock = exportLottie(timeSymbol.default, { weight: 500, gesture: 'advance', to: 2, duration: 317 });\n` +
         `if (!exportedClock.ok || exportedClock.animation.meta.labIcons.terminalFrame !== 19.02 || packDotLottie(exportedClock.animation)[0] !== 80) throw new Error('common Lottie/dotLottie export broken');\n` +
         authorVariationArtifactConsumerSource() +
-        `if (typeof accessibilityOutline !== 'string' || !accessibilityOutline.includes('<svg')) throw new Error('root ESM export broken');\n` +
+        `if (typeof accessibilityOutline !== 'string' || !accessibilityOutline.startsWith('<svg') || accessibilityOutline !== accessibilitySymbolOutline) throw new Error('root ESM export differs from the per-symbol outline');\n` +
         `if ('buildDirectionalArrow' in fullIr) throw new Error('full IR leaks lightweight recipe surface');\n` +
         `if (typeof registerCandidates !== 'function') throw new Error('candidates ESM export broken');\n` +
         `const ir = glyph({ icon: 'accessibility', variant: 'outline', modelMode: 'source-only' });\n` +
