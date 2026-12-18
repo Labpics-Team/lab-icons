@@ -243,8 +243,8 @@
    ]
   },
   "dist/export/lottie.js": {
-   "baselineBytes": 28265,
-   "baselineGzipBytes": 12727,
+   "baselineBytes": 28146,
+   "baselineGzipBytes": 12691,
    "maxBytes": 39655,
    "maxGzipBytes": 14626,
    "allowedModules": [
