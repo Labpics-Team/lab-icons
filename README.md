@@ -30,7 +30,7 @@ pnpm add @labpics/icons
 `pnpm catalog:build` и проверьте через `pnpm catalog:check`.
 
 [Исходные рисунки](https://github.com/Labpics-Team/lab-icons/blob/main/docs/symbol-source.md) · [Импорт из Figma](https://github.com/Labpics-Team/lab-icons/blob/main/docs/agent-workflow.md) ·
-[Создание иконки](https://github.com/Labpics-Team/lab-icons/blob/main/docs/authoring.md) · [Выпуск](https://github.com/Labpics-Team/lab-icons/blob/main/docs/build-release.md) ·
+[Авторинг через SDK](https://github.com/Labpics-Team/lab-icons/blob/main/docs/authoring.md) · [Выпуск](https://github.com/Labpics-Team/lab-icons/blob/main/docs/build-release.md) ·
 [Вся документация](https://github.com/Labpics-Team/lab-icons/blob/main/docs/README.md)
 
 ## Лицензия

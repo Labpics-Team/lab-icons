@@ -65,8 +65,8 @@ motion.setState("off")
 формат 3 с отдельными motion paths.
 Формат 5 добавляет оптический stroke с круглыми концами/соединениями, оптическое
 смещение части и календарный пакет: десять общих цифр, интервал и ссылки оболочки.
-Открытые пути разрешены только для stroke. Старые экспорты сохраняют прежние
-значения по умолчанию; новый отдельный Kotlin-экспорт требует decoder формата 5.
+Открытые пути разрешены только для stroke. Старые пакеты сохраняют прежние
+значения по умолчанию.
 
 Явный `to` продолжает текущую фазу либо исходный `rest` при первом вызове.
 Без `to` новый или завершённый жест проигрывается с начала, а прерванный
@@ -184,8 +184,7 @@ Float-проекция проверяется против независимы�
 ```sh
 ./gradlew desktopTest
 ./gradlew publishDesktopPublicationToDistributionRepository publishKotlinMultiplatformPublicationToDistributionRepository
-node ../../scripts/export-native-symbols.mjs --symbol plus-circle --package pics.lab.icons.consumer.generated --output consumer/build/exported
-./gradlew -p consumer run --args=--headless -PiconsVersion=<package-version> -PiconsRepository=<absolute-build-repository> -PexportedIconSource=<absolute-consumer-build-exported>
+./gradlew -p consumer run --args=--headless -PiconsVersion=<package-version> -PiconsRepository=<absolute-build-repository>
 ```
 
 На Windows используется `gradlew.bat`. Consumer — отдельная Gradle-сборка,
@@ -203,8 +202,6 @@ volume-high: первый кадр, середину, прерывание, по
 Оконный `--smoke` сохраняет `consumer/build/native-icons-consumer.png` и запускается
 только в изолированной среде. На рабочем компьютере используются `desktopTest`
 и headless-проверки: без видимых окон и звуков.
-Plus-circle компилируется из отдельно экспортированного Kotlin-файла в пакете
-consumer. Это проверяет импорт готового семейства и доставку самостоятельного экспорта.
 Consumer также проверяет прерывание Motion, состояния, draw, reduced motion и
 освобождение активных controls. Семантические части и эффекты входят в тот же
 числовой экспорт; каждая активная часть готовит только собственный Path.

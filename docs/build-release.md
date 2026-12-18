@@ -18,8 +18,7 @@ pnpm verify
 
 Для просмотра изменённых символов выполните
 `node scripts/build-source-atlas.mjs` и откройте `preview/source-atlas.html`.
-Атлас показывает Outline/Filled при 16/24/48 px. `pnpm observatory` сравнивает
-ранние compatibility-модели.
+Атлас показывает Outline/Filled при 16/24/48 px.
 
 ## Собрать
 

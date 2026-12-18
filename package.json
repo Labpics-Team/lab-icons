@@ -1600,7 +1600,6 @@
     "build:catalog": "node scripts/build-catalog.mjs",
     "catalog:build": "node scripts/build-icon-catalog.mjs",
     "catalog:check": "tsc --noEmit -p catalog/tsconfig.json && node scripts/verify-icon-catalog.mjs",
-    "observatory": "pnpm build && node scripts/build-observatory.mjs",
     "typecheck": "tsc --noEmit",
     "check:security": "pnpm audit",
     "check:publint": "publint --strict",

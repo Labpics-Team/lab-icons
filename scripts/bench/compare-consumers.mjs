@@ -14,7 +14,6 @@ import { localTarballSpecifier, pnpmInvocation } from '../check-package-artifact
 import { assertRemoteBenchmark, repetitions, summarize } from './measurement.js';
 import { analyzeConsumerReport } from './report-analysis.js';
 import { observeAuthorGlyph, validateAuthorObservation, validateAuthorStaticObservation, validateRetainedPair } from './author-oracle.js';
-import { verifyExplorer } from './verify-explorer.mjs';
 import { verifyLottieConsumer } from './verify-lottie.mjs';
 import { verifyAuthoringConsumer } from './verify-authoring.mjs';
 import { bundleMeasurements, makeStaticPair } from './static-consumer.js';
@@ -293,7 +292,6 @@ try {
   const origin = `http://127.0.0.1:${server.address().port}`;
   browser = await chromium.launch({ headless: true });
   report.environment.chromium = browser.version();
-  report.explorer = await verifyExplorer({ browser, source: prepared[1].source, output });
   for (const pair of report.loadingPairs) {
     const labels = ['eager-registry', 'direct-icon'];
     for (const slowdown of report.protocol.loadingControl.cpuSlowdowns) for (const count of COUNTS) {
