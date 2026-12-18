@@ -44,7 +44,7 @@ describe('common numeric IconSymbol Lottie export', () => {
     expect(layers(reduced.animation).filter(layer => /clock-(minute|hour)/.test(layer.nm)).map(layer => layer.ks.r.k)).toEqual(expect.arrayContaining([900, 75]));
   });
 
-  it.each(['outline', 'filled'])('fits the visible one-frame pose without reserving the full rotation in %s', variant => {
+  it.each(['outline', 'filled'])('fits the exported Reload pose without reserving the full rotation in %s', variant => {
     const optics = { variant, size: 16, weight: 500, opsz: 'auto' };
     const encode = request => {
       const result = exportLottie(reload, { ...optics, ...request });
@@ -59,6 +59,7 @@ describe('common numeric IconSymbol Lottie export', () => {
     }
     const turn = encode({ gesture: 'cycle', to: .61, reducedMotion: true });
     expect(turn.meta.labIcons.offset[0]).toBeGreaterThan(0);
+    expect(turn.w).toBeGreaterThan(still.w);
     expect(turn.w).toBeLessThan(cycle.w);
     expect(turn.h).toBeLessThan(cycle.h);
   });

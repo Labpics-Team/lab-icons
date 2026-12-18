@@ -23,9 +23,21 @@ export interface MountedIcon {
   /** Stops all controls and removes the mounted SVG. Idempotent. */
   dispose(): void;
 }
-type Paint = { element: SVGPathElement; geometry: PreparedSymbolPart; part: SymbolPart; anchor: readonly [number, number]; offsetX: number; alpha: number; opacity: number; x: number; y: number; rotate: number; draw: number; guide?: SVGPathElement; mask?: SVGMaskElement };
+type Layer = { paint: SVGRectElement; mask: SVGMaskElement; parts: Set<Paint>; alpha: number };
+type Paint = { element: SVGPathElement; geometry: PreparedSymbolPart; part: SymbolPart; anchor: readonly [number, number]; offsetX: number; alpha: number; opacity: number; x: number; y: number; rotate: number; draw: number; layer?: Layer; guide?: SVGPathElement; mask?: SVGMaskElement };
 const ns = 'http://www.w3.org/2000/svg';
 let nextMask = 0;
+
+function coverageFrame(element: SVGElement) {
+  element.setAttribute('x', '-24'); element.setAttribute('y', '-24');
+  element.setAttribute('width', '72'); element.setAttribute('height', '72');
+}
+
+function coverageMask(document: Document, kind: 'draw' | 'subtract') {
+  const mask = document.createElementNS(ns, 'mask'); mask.id = `lab-icon-${kind}-${++nextMask}`;
+  mask.setAttribute('maskUnits', 'userSpaceOnUse'); coverageFrame(mask);
+  return mask;
+}
 
 /** No SVG parser, geometry inference, clock or subscriptions on a static mount. */
 export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol: IconSymbol,
@@ -37,7 +49,7 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
   element.style.overflow = 'visible';
   const definitions = document.createElementNS(ns, 'defs'); element.append(definitions);
   const paints = new Map<string, Paint>();
-  const layers = new Map<string, { paint: SVGRectElement; mask: SVGMaskElement; parts: Set<Paint>; alpha: number }>();
+  const layers = new Map<string, Layer>();
   const active = new Map<string, { playback: SymbolPlayback; release: () => void }>();
   const phases = new Map<string, number>();
   const stateChannels = new Map<Paint, Set<keyof typeof rest>>();
@@ -85,7 +97,7 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
       finish: () => playback.finish(), stop: release };
   }
   function writePaint(paint: Paint) {
-    const layer = paint.part.layer ? layers.get(paint.part.layer)! : undefined;
+    const { layer } = paint;
     const coverage = layer ? symbolCoverageAlpha(paint.alpha, layer.alpha) : paint.alpha;
     paint.element.setAttribute('opacity', String(coverage * paint.opacity));
     paint.element.setAttribute('transform', `translate(${paint.x + paint.offsetX} ${paint.y}) rotate(${paint.rotate} ${paint.anchor.join(' ')})`);
@@ -102,9 +114,7 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
     path.setAttribute('data-part', part.id);
     const paint: Paint = { element: path, geometry, part, anchor: part.anchor, offsetX: 0, alpha: 0, opacity: 1, x: 0, y: 0, rotate: 0, draw: 1 };
     if (part.draw) {
-      const mask = document.createElementNS(ns, 'mask'); mask.id = `lab-icon-draw-${++nextMask}`;
-      mask.setAttribute('maskUnits', 'userSpaceOnUse'); mask.setAttribute('x', '-24'); mask.setAttribute('y', '-24');
-      mask.setAttribute('width', '72'); mask.setAttribute('height', '72');
+      const mask = coverageMask(document, 'draw');
       const guide = document.createElementNS(ns, 'path');
       guide.setAttribute('d', opticalPathData(part.draw.path, part.draw.path.coordinates)); guide.setAttribute('fill', 'none'); guide.setAttribute('stroke', 'white');
       guide.setAttribute('stroke-width', String(part.draw.width)); guide.setAttribute('stroke-linecap', 'round');
@@ -114,14 +124,14 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
     if (part.layer) {
       let layer = layers.get(part.layer);
       if (!layer) {
-        const mask = document.createElementNS(ns, 'mask'); mask.id = `lab-icon-subtract-${++nextMask}`;
-        mask.setAttribute('maskUnits', 'userSpaceOnUse'); mask.setAttribute('x', '-24'); mask.setAttribute('y', '-24');
-        mask.setAttribute('width', '72'); mask.setAttribute('height', '72');
-        const fill = document.createElementNS(ns, 'rect'); fill.setAttribute('x', '-24'); fill.setAttribute('y', '-24');
-        fill.setAttribute('width', '72'); fill.setAttribute('height', '72'); fill.setAttribute('mask', `url(#${mask.id})`);
+        const mask = coverageMask(document, 'subtract');
+        const fill = document.createElementNS(ns, 'rect'); coverageFrame(fill);
+        fill.setAttribute('mask', `url(#${mask.id})`);
         definitions.append(mask); element.append(fill); layer = { paint: fill, mask, parts: new Set(), alpha: 0 }; layers.set(part.layer, layer);
       }
-      path.setAttribute('fill', part.negative ? 'black' : 'white'); layer.mask.append(path); layer.parts.add(paint);
+      // Paint of one polarity is interchangeable; subtract only after all white coverage.
+      path.setAttribute('fill', part.negative ? 'black' : 'white');
+      layer.mask[part.negative ? 'append' : 'prepend'](path); layer.parts.add(paint); paint.layer = layer;
     } else element.append(path);
     return paint;
   }
@@ -183,7 +193,7 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
       if (generation !== epoch) return;
       for (const [key, paint] of paints) if (!desired.has(key)) {
         paint.element.remove(); paint.mask?.remove(); paints.delete(key);
-        if (paint.part.layer) layers.get(paint.part.layer)!.parts.delete(paint);
+        paint.layer?.parts.delete(paint);
       }
       for (const [key, layer] of layers) if (!layer.parts.size) { layer.mask.remove(); layer.paint.remove(); layers.delete(key); }
     };

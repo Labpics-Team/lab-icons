@@ -10,7 +10,7 @@ const renderKeys = ['variant', 'size', 'weight', 'opsz', 'state', 'date', 'timeZ
 const requestKeys = new Set<string>([...renderKeys, 'gesture', 'duration', 'from', 'to', 'reducedMotion', 'color', 'frameRate', 'transition']);
 const fixed = (k: unknown) => ({ a: 0, k });
 const identity = () => ({ o: fixed(100), r: fixed(0), p: fixed([0, 0, 0]), a: fixed([0, 0, 0]), s: fixed([100, 100, 100]) });
-const scalarFrame = (t: number, values: readonly number[]) => ({ t, s: [...values],
+const scalarFrame = (t: number, values: number[]) => ({ t, s: values,
   i: { x: values.map(() => 1), y: values.map(() => 1) }, o: { x: values.map(() => 0), y: values.map(() => 0) } });
 const renderOptions = (request: RenderIconOptions): RenderIconOptions => Object.fromEntries(renderKeys
   .filter(key => request[key] !== undefined).map(key => [key, request[key]]));
@@ -89,7 +89,7 @@ function makeTimeline(symbol: IconSymbol, request: LottieExportRequest) {
         const pose = { ...binding.initial };
         if (transition) sampleSymbolTransition(pose, binding.initial, binding.present, p);
         if (gesture) for (const track of gesture.tracks) if (track.partId === binding.prepared.part.id) {
-          // File playback has no prior live pose to reconcile at the start.
+          // A file has no previous live pose to reconcile.
           pose[track.property] = sampleSymbolTrack(track, from + (to - from) * p, linear);
           if (!Number.isFinite(pose[track.property])) throw new RangeError('Gesture exceeds finite coordinates');
         }
@@ -102,49 +102,64 @@ function makeTimeline(symbol: IconSymbol, request: LottieExportRequest) {
   return { last, bindings, geometry, geometryAt, sample, stops: [...stops].sort((a, b) => a - b), duration, from, to, gestureName, gesture };
 }
 
+const constantProperty = (value: number[]) => fixed(value.length === 1 ? value[0] : value);
+
 /** Linear tracks stay exact; normalized crossfade coverage is adaptively baked. */
-function property(timeline: Timeline, terminalFrame: number, sample: (progress: number) => readonly number[]) {
-  if (!terminalFrame) { const value = sample(1); return fixed(value.length === 1 ? value[0] : [...value]); }
-  const values = new Map<number, readonly number[]>();
-  const at = (t: number) => { let value = values.get(t); if (!value) { value = sample(t); values.set(t, value); } return value; };
-  const refine = (left: number, right: number, depth: number) => {
-    const a = at(left), b = at(right), middle = (left + right) / 2, m = sample(middle);
-    if (depth < 12 && m.some((value, index) => Math.abs(value - (a[index]! + b[index]!) / 2) > .0001)) {
-      values.set(middle, m); refine(left, middle, depth + 1); refine(middle, right, depth + 1);
+function property(timeline: Timeline, terminalFrame: number, sample: (progress: number) => number[]) {
+  if (!terminalFrame) return constantProperty(sample(1));
+  const initial = sample(0);
+  const entries: [number, number[]][] = [[0, initial]];
+  const append = (left: number, a: number[], right: number, b: number[], depth: number) => {
+    if (depth < 12) {
+      const middle = (left + right) / 2, m = sample(middle);
+      if (m.some((value, index) => Math.abs(value - (a[index]! + b[index]!) / 2) > .0001)) {
+        append(left, a, middle, m, depth + 1);
+        append(middle, m, right, b, depth + 1);
+        return;
+      }
     }
+    entries.push([right, b]);
   };
-  for (let index = 1; index < timeline.stops.length; index++) refine(timeline.stops[index - 1]!, timeline.stops[index]!, 0);
-  const entries = [...values].sort(([a], [b]) => a - b), initial = entries[0]![1];
+  for (const right of timeline.stops.slice(1)) {
+    const [left, a] = entries.at(-1)!;
+    append(left, a, right, sample(right), 0);
+  }
   if (entries.every(([, value]) => value.every((component, index) => component === initial[index]))) {
-    return fixed(initial.length === 1 ? initial[0] : [...initial]);
+    return constantProperty(initial);
   }
   return { a: 1, k: entries.map(([progress, value]) => scalarFrame(progress * terminalFrame, value)) };
 }
 
 function canvasBounds(timeline: Timeline) {
   let minX = 0, minY = 0, maxX = 24, maxY = 24;
+  const stops = timeline.duration ? timeline.stops : [1];
   for (const [index, { start, prepared }] of timeline.bindings.entries()) {
-    const poses = timeline.stops.map(progress => timeline.sample(progress)[index]!);
+    const poses = stops.map(progress => timeline.sample(progress)[index]!);
     const rotation = poses[0]!.rotate, turning = poses.some(pose => pose.rotate !== rotation);
-    const angle = rotation % 360 * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+    const angle = (rotation % 360) * Math.PI / 180;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
     const xs = poses.map(pose => pose.x), ys = poses.map(pose => pose.y);
     const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
-    for (const { coordinates, anchor: [ax, ay], offsetX, strokeWidth } of timeline.duration ? [start, prepared] : [prepared]) {
+    for (const { coordinates, anchor: [ax, ay], offsetX, strokeWidth, part } of timeline.duration ? [start, prepared] : [prepared]) {
       const width = (strokeWidth ?? 0) / 2;
+      const flat = !turning && part.flatStroke;
+      const c = Math.abs(cos), s = Math.abs(sin);
+      const padX = flat ? Math.min(1, flat[0] * c + flat[1] * s) : 1;
+      const padY = flat ? Math.min(1, flat[1] * c + flat[0] * s) : 1;
       for (let point = 0; point < coordinates.length; point += 2) {
         let x = coordinates[point]!, y = coordinates[point + 1]!, radius = width;
+        const dx = x - ax, dy = y - ay;
         if (turning) {
-          radius += Math.hypot(x - ax, y - ay);
+          radius += Math.hypot(dx, dy);
           x = ax; y = ay;
         } else if (angle) {
-          const dx = x - ax, dy = y - ay;
           x = ax + dx * cos - dy * sin;
           y = ay + dx * sin + dy * cos;
         }
-        minX = Math.min(minX, x - radius + offsetX + left);
-        maxX = Math.max(maxX, x + radius + offsetX + right);
-        minY = Math.min(minY, y - radius + top);
-        maxY = Math.max(maxY, y + radius + bottom);
+        minX = Math.min(minX, x - radius * padX + offsetX + left);
+        maxX = Math.max(maxX, x + radius * padX + offsetX + right);
+        minY = Math.min(minY, y - radius * padY + top);
+        maxY = Math.max(maxY, y + radius * padY + bottom);
       }
     }
   }
@@ -171,17 +186,20 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
     const scopes = new Map<string, number[]>();
     timeline.bindings.forEach(({ prepared }, index) => {
       const key = prepared.part.layer ? `layer:${prepared.part.layer}` : `part:${prepared.part.key}`;
-      if (!scopes.has(key)) scopes.set(key, []); scopes.get(key)!.push(index);
+      let indices = scopes.get(key);
+      if (!indices) scopes.set(key, indices = []);
+      // Lottie lists frontmost first: subtractive layers are always on top.
+      indices[prepared.part.negative ? 'unshift' : 'push'](index);
     });
     const assets: { id: string; w: number; h: number; layers: Record<string, unknown>[] }[] = [];
     const layers: Record<string, unknown>[] = [];
     let layerId = 0;
     const layer = (name: string, extra: Record<string, unknown> = {}) => ({ ddd: 0, ind: ++layerId, ty: 4, nm: name, sr: 1, ip: 0, op, st: 0, bm: 0, ks: identity(), ...extra });
-    const prop = (sample: (progress: number) => readonly number[]) => property(timeline, terminalFrame, sample);
+    const prop = (sample: (progress: number) => number[]) => property(timeline, terminalFrame, sample);
     for (const indices of scopes.values()) {
       const isolated = timeline.bindings[indices[0]!]!.prepared.part.layer !== undefined;
       const groupAlpha = (p: number) => Math.max(...indices.map(index => timeline.sample(p)[index]!.alpha));
-      const scopeLayers: Record<string, unknown>[] = [];
+      const ordered: Record<string, unknown>[] = [];
       for (const index of indices) {
         const prepared = timeline.bindings[index]!.prepared, { part } = prepared;
         if (part.negative && !isolated) fail('COMPOSITION_UNSUPPORTED', 'Subtraction requires an explicit coverage layer');
@@ -212,15 +230,12 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
             ...guideContours.map(contour => ({ ty: 'sh', ks: fixed(contour) })),
             { ty: 'st', c: fixed([1, 1, 1]), o: fixed(100), w: fixed(guide.width), lc: 2, lj: 2 },
             { ty: 'tm', s: fixed(0), e: prop(p => [pose(p).draw * 100]), o: fixed(0), m: 1 }] });
-          // The final reversal puts the matte immediately above its target.
-          scopeLayers.push({ ...shape, tt: 1 }, mask);
-        } else scopeLayers.push(shape);
+          ordered.push(mask, { ...shape, tt: 1 });
+        } else ordered.push(shape);
       }
-      // SVG paints later parts on top.
-      scopeLayers.reverse();
       if (isolated) {
         const id = `coverage-${assets.length}`;
-        assets.push({ id, w: width, h: height, layers: scopeLayers });
+        assets.push({ id, w: width, h: height, layers: ordered });
         const matte = layer(id, { ty: 0, td: 1, refId: id, w: width, h: height });
         const tint = layer(`${id}.ink`, { tt: 3, shapes: [
           { ty: 'rc', p: fixed([width / 2, height / 2]), s: fixed([width, height]), r: fixed(0) }, { ty: 'fl', c: fixed(rgb), o: fixed(colorAlpha * 100), r: 1 }] });
@@ -230,7 +245,7 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
         assets.push({ id: painted, w: width, h: height, layers: [matte, tint] });
         layers.unshift(layer(painted, { ty: 0, refId: painted, w: width, h: height,
           ks: { ...identity(), o: prop(p => [groupAlpha(p) * 100]) } }));
-      } else layers.unshift(...scopeLayers);
+      } else layers.unshift(...ordered);
     }
     const animation: LottieAnimation = { v: '5.13.0', fr: rate, ip: 0, op, w: width, h: height,
       nm: `${timeline.last.selected.id}/${timeline.last.variant}`, ddd: 0, assets, layers,
