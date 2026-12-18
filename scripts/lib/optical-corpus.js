@@ -5,7 +5,7 @@ import { loadSymbolSource, projectAuthorBaseline, verifySymbolComponents } from 
 import { loadAuthorBaseline } from './author-baseline.js';
 import { authorPathEntries } from '../../src/core/icon-geometry.js';
 import { opticalRecipeMasters } from './optical-recipes.js';
-import { applyOpticalCorrections, compileOpticalGrid } from './optical-grid.js';
+import { applyOpticalCorrections, compileOpticalGrid } from '../../src/core/optical-compile.js';
 import { draftOpticalFields } from './optical-drafts.js';
 
 /** A review accepts concrete compiled geometry, including shared profiles. */

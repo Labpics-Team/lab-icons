@@ -65,6 +65,7 @@ pnpm add @labpics/icons
 ## Транзитивные декларации типов
 
 - `dist/authoring/design-spec.d.ts`
+- `dist/authoring/design-symbol.d.ts`
 - `dist/authoring/symbol-source.d.ts`
 - `dist/export/dotlottie.d.ts`
 - `dist/export/symbol-export.d.ts`

@@ -1,135 +1,136 @@
-# Создать собственный символ
+# Создать свой символ с оптикой и движением
 
-`@labpics/icons/authoring` компилирует DesignSpec в GlyphIR и готовый SVG.
-Спецификация задаёт смысловые части, их построение, именованные якоря и правила
-композиции. Компилятор проверяет ссылки, окрашенные границы и объявленные отступы.
+Опишите части знака один раз. `compileDesignSymbol` собирает из них тот же
+`IconSymbol`, что у встроенных иконок. Не нужно регистрировать знак в каталоге
+или отдельно рисовать исходник для Lottie.
 
-В этом примере создадим `focus-beacon`: кольцо фокуса, центральную точку и
-отдельный сигнал справа сверху. Это новый авторский знак со статусом `candidate`.
-Принятие его рисунка в дизайн-систему требует отдельной визуальной оценки.
+## Собрать знак
 
-## 1. Описать знак
+Сделаем маяк: кольцо остаётся на месте, сигнальная точка проходит вокруг него.
+На 16 px штрих чуть полнее, на 48 px тоньше. Заливка содержит настоящую
+прозрачную контрформу, а не круг цвета фона. Оба начертания используют одну
+геометрию точек и один жест.
 
-Координаты живут на квадратном холсте `0..1`. Якорь `signal` строится от центра
-по углу и расстоянию; части ссылаются на его имя.
+```js
+import { compileDesignSymbol } from '@labpics/icons/authoring';
 
-```ts
-import { compileDesignSpec, renderGlyphSvg, type DesignSpec } from '@labpics/icons/authoring';
-
-const beacon = {
-  version: 1,
-  anchors: [
-    { id: 'center', kind: 'canvas', at: 'center' },
-    { id: 'signal', kind: 'polar', from: 'center', angle: -45, distance: 0.32 },
-  ],
-  parts: [
-    {
-      id: 'body', role: 'body',
-      geometry: { kind: 'circle', center: 'center', radius: 0.21 },
-      paint: { kind: 'stroke', width: 0.055 },
-    },
-    {
-      id: 'focus', role: 'content',
-      geometry: { kind: 'circle', center: 'center', radius: 0.055 },
-      paint: { kind: 'fill' },
-    },
-    {
-      id: 'signal', role: 'decorator',
-      geometry: { kind: 'circle', center: 'signal', radius: 0.045 },
-      paint: { kind: 'fill' },
-    },
-  ],
-  composition: { kind: 'layers' },
-  decorators: [
-    { id: 'signal-overlay', kind: 'overlay', partId: 'signal', targetPartIds: ['body'] },
-  ],
-  negativeSpace: [
-    {
-      id: 'canvas-margin', kind: 'exterior-margin', minimum: 0.2,
-      participants: ['body', 'focus', 'signal'],
-      measurement: 'ink-bounds-to-canvas',
-    },
-  ],
-} satisfies DesignSpec;
-
-const glyph = compileDesignSpec(beacon, { icon: 'focus-beacon', size: 24 });
-```
-
-Порядок `parts` задаёт порядок слоёв. Все три части имеют устойчивые имена.
-Декоратор фиксирует отношение сигнала к кольцу; его положение и окраску задаёт
-сама часть. Компилятор не добавляет скрытую геометрию из имени декоратора.
-
-## 2. Показать SVG
-
-```ts
-const host = document.querySelector<HTMLElement>('#beacon');
-if (!host) throw new Error('Нет контейнера #beacon');
-
-host.innerHTML = renderGlyphSvg(glyph, { instanceId: 'beacon-main' });
-const svg = host.querySelector('svg')!;
-svg.setAttribute('role', 'img');
-svg.setAttribute('aria-label', 'Фокус активен');
-```
-
-`instanceId` должен быть уникален в документе. Renderer сохраняет имена частей
-и изолирует SVG-ресурсы экземпляра, в том числе маски. Цвет берётся из CSS
-`color` контейнера. Декоративному символу задайте `aria-hidden="true"` вместо
-доступного имени; интерактивной кнопкой и её областью нажатия владеет интерфейс.
-
-Проверьте рисунок в размерах 16, 24 и 48:
-
-```ts
-const preview = document.querySelector<HTMLElement>('#sizes');
-if (!preview) throw new Error('Нет контейнера #sizes');
-preview.innerHTML = [16, 24, 48].map(size => renderGlyphSvg(
-  compileDesignSpec(beacon, { icon: 'focus-beacon', size }),
-  { instanceId: `beacon-${size}` },
-)).join('');
-```
-
-`size` задаёт ширину и высоту SVG. Контуры и относительная толщина штриха
-сохраняются; автоматическая оптическая адаптация из этого параметра не следует.
-Для Outline и Filled передайте независимо нарисованные спецификации и явно
-укажите `variant`. Этот параметр обозначает начертание, а геометрию задаёт автор.
-
-## 3. Экспортировать результат
-
-Скомпилируйте спецификацию при сборке и сохраните SVG. В Node.js:
-
-```ts
-import { writeFile } from 'node:fs/promises';
-
-await writeFile('focus-beacon.svg', glyph.svg, 'utf8');
-```
-
-Статический потребитель может загрузить полученный файл без authoring runtime.
-SVG сохраняет `currentColor`; внешний `<img>` имеет собственный контекст цвета.
-Для управляемого цвета вставьте SVG в документ или задайте цвет при подготовке
-отдельного статического файла.
-
-`glyph.provenance.specSha256` связывает результат с нормализованной спецификацией.
-`glyph.designSpec` содержит разрешённые якоря, декораторы и измеренные ограничения
-negative space. Сохраните их рядом с авторской спецификацией, если приложение
-использует анатомию знака. Наличие `morphGroup` само по себе не доказывает
-совместимость контуров для morph.
-
-## 4. Обработать отказ
-
-```ts
-import { DesignSpecError } from '@labpics/icons/authoring';
-
-try {
-  compileDesignSpec(beacon, { icon: 'focus-beacon' });
-} catch (error) {
-  if (!(error instanceof DesignSpecError)) throw error;
-  console.error(error.code, error.at, error.message);
+export function beaconMaster({ variant, weight, opsz }, corner = 1) {
+  const small = Math.max(0, (24 - opsz) / 8);
+  const large = Math.max(0, (opsz - 24) / 24);
+  const emphasis = (weight - 400) / 100;
+  const ink = 0.055 + 0.040 * small - 0.008 * large + 0.009 * emphasis;
+  const dot = (id, center, radius, role) => ({
+    id, role, geometry: { kind: 'circle', center, radius }, paint: { kind: 'fill' },
+  });
+  const shell = (id, radius, role) => corner === 1 ? dot(id, 'center', radius, role) : ({
+    id, role, geometry: { kind: 'rect', center: 'center', width: 2 * radius,
+      height: 2 * radius, cornerRadius: radius * corner }, paint: { kind: 'fill' },
+  });
+  const filled = variant === 'filled';
+  const rim = filled ? 0.255 - 0.010 * small + 0.008 * large
+    : 0.210 - 0.012 * small + 0.012 * large;
+  const signalRadius = 0.045 + 0.010 * small + 0.006 * emphasis;
+  const signal = { ...dot('signal', 'signal', signalRadius, 'decorator'), anchor: 'center' };
+  const outer = rim * (corner + Math.SQRT2 * (1 - corner)) + (filled ? 0 : ink / 2);
+  // Считаем от самого дальнего угла. Точка не прилипает к рамке на обороте.
+  const orbit = Math.max(0.32, outer + signalRadius + 0.036 + 0.008 * small);
+  const parts = filled ? [
+    shell('body', rim, 'body'),
+    shell('window', 0.160 + 0.011 * small - 0.010 * emphasis, 'decorator'),
+    signal,
+  ] : [
+    { ...shell('body', rim, 'body'), paint: { kind: 'stroke', width: ink } },
+    dot('focus', 'center', 0.055 + 0.013 * small + 0.004 * emphasis, 'content'),
+    signal,
+  ];
+  return {
+    version: 1,
+    anchors: [
+      { id: 'center', kind: 'canvas', at: 'center' },
+      { id: 'signal', kind: 'polar', from: 'center', angle: -45, distance: orbit },
+    ],
+    parts,
+    composition: filled
+      ? { kind: 'mask-subtract', basePartIds: ['body', 'signal'], subtractPartIds: ['window'] }
+      : { kind: 'layers' },
+    decorators: filled
+      ? [{ id: 'window', kind: 'knockout', partId: 'window', targetPartIds: ['body'] }]
+      : [{ id: 'signal-overlay', kind: 'overlay', partId: 'signal', targetPartIds: ['body'] }],
+    negativeSpace: [{
+      id: 'canvas-margin', kind: 'exterior-margin', minimum: 0.14,
+      participants: parts.map(part => part.id), measurement: 'ink-bounds-to-canvas',
+    }],
+  };
 }
+
+export function createBeacon({ corner = 1 } = {}) {
+  return compileDesignSymbol({
+    icon: 'focus-beacon',
+    master: at => beaconMaster(at, corner),
+    gestures: {
+      scan: {
+        duration: 720,
+        tracks: [{ partId: 'signal', property: 'rotate',
+          stops: [[0, 0], [0.12, 12], [0.82, 330], [1, 360]] }],
+      },
+    },
+  });
+}
+export const beacon = createBeacon();
 ```
 
-Ошибки имеют код и адрес поля. Например, `UNSUPPORTED_COMPOSITION` означает
-stroke в `compound`: выберите поддержанную композицию или подготовьте авторские
-залитые контуры. `CONSTRAINT_VIOLATION` требует исправить геометрию либо честно
-пересмотреть исходное требование к отступу. Компилятор не ослабляет его молча.
+Сохраните пример как `beacon.mjs`. Функция `master` получает вес, оптический
+размер и начертание. По умолчанию опоры веса 300 / 400 / 600, размера
+16 / 24 / 48. Можно указать свои три опоры для каждой оси в `axes`.
+Изменяйте размеры и отношения частей, а не весь знак через `scale`.
+Если знак нужно сделать для более тяжёлой типографики клиента, сначала
+выберите другой вес. Конструкцию выберите при сборке: `createBeacon({ corner: 0.55 })`
+делает тот же маяк более собранным, с округлой квадратной рамкой. Вес, жест
+и API те же; нейтральный вариант остаётся прежним. Это настройка рецепта,
+а не ещё одна ось, по которой пришлось бы интерполировать разные фигуры.
 
-Состав грамматики и точные ограничения описаны в
-[справочнике DesignSpec](authoring-reference.md).
+## Использовать и экспортировать
+
+```js
+import { writeFile } from 'node:fs/promises';
+import { renderIcon } from '@labpics/icons/render';
+import { exportLottie, packDotLottie } from '@labpics/icons/lottie';
+import { beacon } from './beacon.mjs';
+
+const options = { variant: 'filled', size: 16, weight: 500 };
+await writeFile('beacon.svg', renderIcon(beacon, options), 'utf8');
+
+const result = exportLottie(beacon, { ...options, gesture: 'scan', color: '#236653' });
+if (!result.ok) throw new Error(result.reason.message);
+await writeFile('beacon.lottie', packDotLottie(result.animation));
+```
+
+В интерфейсе передайте тот же знак в `createSymbolMotion(runtime).mount(host,
+beacon, options)` и вызовите `mounted.effect('scan')`. Цвет SVG задаёт CSS
+`color`; в Lottie экспортируется указанный цвет. Если знак на кнопке
+декоративный, подпись задайте кнопке, а не SVG. Компиляцию можно выполнить
+при сборке и сохранить объект как JSON: потребитель рендера не загружает
+авторский компилятор.
+
+## Что сохраняется
+
+- В центре осей `renderIcon` возвращает исходный SVG этой опоры. Фигура
+  Figma и встроенный каталог не меняются.
+- Между опорами движутся соответствующие точки, толщина и pivot, а не весь
+  SVG. Части и порядок окраски остаются прежними. Если разметка меняется по
+  смыслу, это другой вариант, а не промежуточный вес.
+- Проверяются границы чернил и объявленные просветы, в том числе между
+  соседними опорами. `opsz: 'auto'` ограничен краями авторского диапазона,
+  явное значение за его пределами отклоняется. Это не автоматическая
+  проверка вкуса или всех самопересечений: сравните новый знак при 16, 24
+  и 48 px рядом с остальными. Одинаковые мастера не придумывают движения
+  по оси: меняется только то, что задал автор.
+- Для жеста, перехода и Lottie точные SVG-дуги переводятся в соответствующие
+  кубические сегменты при сборке, не при рендере. `x` и `y` задаются долями
+  холста, `rotate` градусами, `opacity` от 0 до 1. `compound` красится как
+  одна часть `shape`: у его вычитающих контуров нет отдельных красок или
+  дорожек. Для независимого движения остаются `layers` и `mask-subtract`.
+
+Если нужен только один статический рисунок без оптических опор, используйте
+`compileDesignSpec(spec, { icon })` и сохраните `glyph.svg`. Описание
+примитивов, якорей и ошибок есть в [справочнике DesignSpec](authoring-reference.md).

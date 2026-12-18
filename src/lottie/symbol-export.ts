@@ -191,7 +191,7 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
         if (prepared.strokeWidth === undefined && contours.some(contour => !contour.c)) fail('OPEN_CONTOUR_UNSUPPORTED', 'An open path requires an explicit stroke');
         const paintOpacity = isolated ? 100 : colorAlpha * 100;
         const paint = prepared.strokeWidth === undefined ? { ty: 'fl', c: fixed(ink), o: fixed(paintOpacity), r: prepared.path.fillRule === 'evenodd' ? 2 : 1 }
-          : { ty: 'st', c: fixed(ink), o: fixed(paintOpacity), w: prop(p => [geometry(p).strokeWidth!]), lc: 2, lj: 2 };
+          : { ty: 'st', c: fixed(ink), o: fixed(paintOpacity), w: prop(p => [geometry(p).strokeWidth!]), lc: prepared.path.stroke?.linecap === 'butt' ? 1 : 2, lj: 2 };
         const shape = layer(part.id, { ks, shapes: [...contours.map((contour, i) => ({ ty: 'sh', nm: part.id,
           ks: startContours === contours ? fixed(contour) : { a: 1, k: [
             { t: 0, s: [startContours[i]], e: [structuredClone(contour)], i: { x: 1, y: 1 }, o: { x: 0, y: 0 } }, { t: terminalFrame, s: [contour] }] } })), paint] });

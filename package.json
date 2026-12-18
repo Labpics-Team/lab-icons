@@ -84,6 +84,7 @@
   "sideEffects": false,
   "files": [
     "dist/authoring/design-spec.d.ts",
+    "dist/authoring/design-symbol.d.ts",
     "dist/authoring/index.d.ts",
     "dist/authoring/index.js",
     "dist/authoring/symbol-source.d.ts",

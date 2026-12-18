@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { roundedDigitGeometry, calendarNumberLayout } from '../../src/core/calendar-geometry.js';
 import { opticalPosition, opticalPathData, sampleOpticalPath } from '../../src/core/optical-sampling.js';
 import { pathBBox } from '../../src/core/path-data.js';
-import { compileOpticalGrid, opticalScalar } from './optical-grid.js';
+import { compileOpticalGrid, opticalScalar } from '../../src/core/optical-compile.js';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 24);
 

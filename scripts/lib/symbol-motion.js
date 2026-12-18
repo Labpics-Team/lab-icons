@@ -5,7 +5,7 @@ import { compileAuthorAnatomyWithEvidence } from './author-anatomy.js';
 import { compactDataLiteral } from './generated-module.js';
 import { compileOpticalClock } from './optical-clock.js';
 import { compileCalendarSymbol } from './calendar-symbol.js';
-import { opticalPathSource } from './optical-grid.js';
+import { opticalPathSource } from '../../src/core/optical-compile.js';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 24);
 const variants = ['outline', 'filled'];

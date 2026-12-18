@@ -11,25 +11,38 @@
     "sourceMappingURL"
    ]
   },
+  "dist/authoring/design-symbol.d.ts": {
+   "baselineBytes": 1201,
+   "baselineGzipBytes": 569,
+   "maxBytes": 1201,
+   "maxGzipBytes": 569,
+   "allowedModules": [],
+   "forbiddenNeedles": [
+    "sourceMappingURL"
+   ]
+  },
   "dist/authoring/index.d.ts": {
-   "baselineBytes": 538,
-   "baselineGzipBytes": 252,
-   "maxBytes": 538,
-   "maxGzipBytes": 252,
+   "baselineBytes": 680,
+   "baselineGzipBytes": 278,
+   "maxBytes": 680,
+   "maxGzipBytes": 278,
    "allowedModules": [],
    "forbiddenNeedles": [
     "sourceMappingURL"
    ]
   },
   "dist/authoring/index.js": {
-   "baselineBytes": 56681,
-   "baselineGzipBytes": 17669,
+   "baselineBytes": 50804,
+   "baselineGzipBytes": 19674,
    "maxBytes": 70596,
-   "maxGzipBytes": 19660,
+   "maxGzipBytes": 19674,
    "allowedModules": [
     "src/authoring/design-spec.ts",
+    "src/authoring/design-symbol.ts",
     "src/core/anatomy-gen.js",
+    "src/core/annulus-content-geometry.js",
     "src/core/glyph-operators.js",
+    "src/core/optical-compile.js",
     "src/core/path-data.js",
     "src/ir/render.ts",
     "src/ir/sha256.ts",
@@ -230,8 +243,8 @@
    ]
   },
   "dist/export/lottie.js": {
-   "baselineBytes": 39655,
-   "baselineGzipBytes": 14626,
+   "baselineBytes": 28265,
+   "baselineGzipBytes": 12727,
    "maxBytes": 39655,
    "maxGzipBytes": 14626,
    "allowedModules": [
@@ -7709,10 +7722,10 @@
    ]
   },
   "dist/motion/index.js": {
-   "baselineBytes": 32917,
-   "baselineGzipBytes": 11683,
-   "maxBytes": 32917,
-   "maxGzipBytes": 11683,
+   "baselineBytes": 33051,
+   "baselineGzipBytes": 11729,
+   "maxBytes": 33051,
+   "maxGzipBytes": 11729,
    "allowedModules": [
     "src/core/calendar-date.js",
     "src/core/motion-sampler.js",
@@ -7742,18 +7755,18 @@
    ]
   },
   "dist/render/index.d.ts": {
-   "baselineBytes": 3713,
-   "baselineGzipBytes": 1227,
-   "maxBytes": 3713,
-   "maxGzipBytes": 1227,
+   "baselineBytes": 3908,
+   "baselineGzipBytes": 1306,
+   "maxBytes": 3908,
+   "maxGzipBytes": 1306,
    "allowedModules": [],
    "forbiddenNeedles": [
     "sourceMappingURL"
    ]
   },
   "dist/render/index.js": {
-   "baselineBytes": 8990,
-   "baselineGzipBytes": 3277,
+   "baselineBytes": 6548,
+   "baselineGzipBytes": 2918,
    "maxBytes": 8990,
    "maxGzipBytes": 3277,
    "allowedModules": [
@@ -7769,10 +7782,10 @@
    ]
   },
   "dist/render/optical-grid.d.ts": {
-   "baselineBytes": 1418,
-   "baselineGzipBytes": 522,
-   "maxBytes": 1418,
-   "maxGzipBytes": 522,
+   "baselineBytes": 1435,
+   "baselineGzipBytes": 535,
+   "maxBytes": 1435,
+   "maxGzipBytes": 535,
    "allowedModules": [],
    "forbiddenNeedles": [
     "sourceMappingURL"

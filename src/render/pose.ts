@@ -17,7 +17,7 @@ export interface PreparedSymbolPart {
 /** A declared part key supplies correspondence; no geometric matching at runtime. */
 export function symbolGeometryTransition(first: PreparedSymbolPart, last: PreparedSymbolPart) {
   if (first.commands !== last.commands || first.coordinates.length !== last.coordinates.length ||
-      first.path.fillRule !== last.path.fillRule || (first.strokeWidth === undefined) !== (last.strokeWidth === undefined) ||
+      first.path.fillRule !== last.path.fillRule || first.path.stroke?.linecap !== last.path.stroke?.linecap || (first.strokeWidth === undefined) !== (last.strokeWidth === undefined) ||
       String(first.contours) !== String(last.contours)) throw new TypeError('A shared symbol part requires compatible path topology');
   const different = first.offsetX !== last.offsetX || first.strokeWidth !== last.strokeWidth ||
     first.anchor.some((value, index) => value !== last.anchor[index]) || first.coordinates.some((value, index) => value !== last.coordinates[index]);
@@ -47,7 +47,8 @@ export function prepareSymbolParts(data: SymbolData, variant: IconVariant, parts
     return { part, path, commands: part.geometry?.commands ?? path.commands,
       coordinates: part.geometry ? projectPathView(part.geometry, source) : source,
       contours: part.geometry ? undefined : part.contourIndices,
-      anchor: part.pivot ? projectPoint(source, part.pivot) : part.anchor,
+      anchor: part.pivot ? projectPoint(source, part.pivot) : part.opticalAnchor
+        ? [sampleOpticalScalar(part.opticalAnchor[0], at), sampleOpticalScalar(part.opticalAnchor[1], at)] as const : part.anchor,
       offsetX: part.offsetX ? sampleOpticalScalar(part.offsetX, at) : 0,
       strokeWidth: path.stroke ? sampleOpticalScalar(path.stroke.width, at) : undefined };
   });

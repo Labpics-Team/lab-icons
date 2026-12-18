@@ -6,7 +6,7 @@ import { loadAuthorBaseline } from './lib/author-baseline.js';
 import { authorPathEntries } from '../src/core/icon-geometry.js';
 import { draftOpticalFields, inspectOpticalPaths } from './lib/optical-drafts.js';
 import { opticalVariantMasters } from './lib/optical-corpus.js';
-import { compileOpticalGrid } from './lib/optical-grid.js';
+import { compileOpticalGrid } from '../src/core/optical-compile.js';
 import { build } from 'esbuild';
 
 const repository = fileURLToPath(new URL('..', import.meta.url));

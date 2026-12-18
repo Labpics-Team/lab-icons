@@ -1,17 +1,16 @@
 import { expect, it } from 'vitest';
-// @ts-expect-error The offline compiler is JavaScript and is never imported by runtime.
-import { applyOpticalCorrections, compileOpticalGrid } from '../scripts/lib/optical-grid.js';
+import { applyOpticalCorrections, compileOpticalGrid } from '../src/core/optical-compile.js';
 import { opticalPathData, opticalPosition, sampleOpticalPath, type OpticalAxes, type OpticalPath } from '../src/render/optical-grid.js';
 
 const axes: OpticalAxes = { weight: [300, 400, 600], opsz: [16, 24, 48] };
-const rectangle = (right: number) => ({ d: `M0 0L${right} 0L${right} 8L0 8Z`, fillRule: 'evenodd' });
+const rectangle = (right: number) => ({ d: `M0 0L${right} 0L${right} 8L0 8Z`, fillRule: 'evenodd' as const });
 // Deliberately asymmetric values prevent swapping axes or either side unnoticed.
 const widths = [[3, 5, 8], [6, 10, 13], [9, 15, 21]];
 const input = () => ({ axes, source: [rectangle(10)], masters: axes.weight.flatMap((weight, wi) =>
   axes.opsz.map((opsz, oi) => ({ weight, opsz, paths: [rectangle(widths[wi]![oi]!)] }))) });
 
 it('reproduces all nine supports and the independent four-corner means between them', () => {
-  const path: OpticalPath = compileOpticalGrid(input()).paths[0];
+  const path: OpticalPath = compileOpticalGrid(input()).paths[0]!;
   for (let wi = 0; wi < 3; wi++) for (let oi = 0; oi < 3; oi++) {
     const sampled = sampleOpticalPath(path, opticalPosition(axes, axes.weight[wi]!, axes.opsz[oi]!));
     expect(sampled[2]).toBe(widths[wi]![oi]);
@@ -28,7 +27,7 @@ it('reproduces all nine supports and the independent four-corner means between t
 it('reuses a buffer without accumulating frame error and drops identically zero terms', () => {
   const data = input();
   for (const master of data.masters) master.paths = data.source;
-  const path: OpticalPath = compileOpticalGrid(data).paths[0];
+  const path: OpticalPath = compileOpticalGrid(data).paths[0]!;
   expect(path.terms).toEqual([]);
   const target = new Float64Array(path.coordinates.length);
   for (const [weight, opsz] of [[600, 16], [300, 48], [400, 24]]) {
@@ -61,7 +60,7 @@ it('expresses an independent authored corner correction without changing the sou
   for (const master of original.masters) master.paths = original.source;
   const masters = applyOpticalCorrections({ ...original, corrections: [{ weight: 600, opsz: 16,
     paths: [{ pathIndex: 0, delta: [2, 0.1] }] }] });
-  const path: OpticalPath = compileOpticalGrid({ ...original, masters }).paths[0];
+  const path: OpticalPath = compileOpticalGrid({ ...original, masters }).paths[0]!;
   expect(path.terms).toHaveLength(1);
   expect(path.terms[0]![0]).toBe(6);
   expect(path.terms[0]![1][0]).toBe(2);

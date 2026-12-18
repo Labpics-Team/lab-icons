@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { draftOpticalFields, inspectOpticalPaths } from '../scripts/lib/optical-drafts.js';
 import { opticalRecipeMasters } from '../scripts/lib/optical-recipes.js';
-import { compileOpticalGrid } from '../scripts/lib/optical-grid.js';
+import { compileOpticalGrid } from '../src/core/optical-compile.js';
 import { compileOpticalCorpus } from '../scripts/lib/optical-corpus.js';
 import { fileURLToPath } from 'node:url';
 import { loadSymbolSource, projectAuthorBaseline } from '../scripts/lib/symbol-source.js';

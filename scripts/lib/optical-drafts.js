@@ -1,6 +1,6 @@
 import paper from 'paper';
 import { parsePathData } from '../../src/core/path-data.js';
-import { opticalPathSource } from './optical-grid.js';
+import { opticalPathSource } from '../../src/core/optical-compile.js';
 
 const widths = { M: 2, L: 2, C: 6, Z: 0 };
 const length = v => Math.hypot(...v);
