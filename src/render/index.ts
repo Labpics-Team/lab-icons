@@ -29,6 +29,7 @@ export interface SymbolPart {
   readonly pivot?: SymbolPointProjection;
   readonly offsetX?: OpticalScalar;
   readonly anchor: readonly [number, number];
+  readonly opticalAnchor?: readonly [OpticalScalar, OpticalScalar];
   readonly draw?: Readonly<{ path: SymbolNumericPath; width: number }>;
   /** Parts whose coverage is painted once share an isolated layer, optionally with subtraction. */
   readonly layer?: string;
@@ -60,6 +61,8 @@ export interface SymbolGesture {
   readonly tracks: readonly SymbolTrack[];
 }
 export interface SymbolVariantSemantics {
+  /** These parts also own the at-rest paint, including strokes and subtractive masks. */
+  readonly paintAtRest?: true;
   readonly parts: readonly SymbolPart[];
   readonly effects: Readonly<Record<string, SymbolGesture>>;
 }
@@ -91,9 +94,11 @@ export interface RenderIconOptions {
 export function renderIcon(symbol: IconSymbol, options: RenderIconOptions = {}): string {
   const { selected, data, variant, size, weight, opsz, position, parts } = resolveIconRequest(symbol, options);
   // The source support at its source size returns the existing SVG literal.
-  if (selected[variant] && weight === data.axes.weight[1] && opsz === data.axes.opsz[1] && size === 24) return selected[variant];
+  if (selected[variant] && weight === data.axes.weight[1] && opsz === data.axes.opsz[1] && size === data.axes.opsz[1]) return selected[variant];
   let svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor">`;
-  if (parts) return `${svg}${renderSymbolParts(data, variant, parts, position)}</svg>`;
+  const semantic = selected.semantics?.variants[variant];
+  const paints = parts ?? (semantic?.paintAtRest ? semantic.parts : undefined);
+  if (paints) return `${svg}${renderSymbolParts(data, variant, paints, position)}</svg>`;
   for (const path of data.variants[variant].paths) {
     svg += `<path d="${opticalPathData(path, sampleOpticalPath(path, position))}" fill-rule="${path.fillRule}"/>`;
   }

@@ -157,9 +157,9 @@ measured, measurementMethod и participants; при нарушении резу�
 | `UNSUPPORTED_COMPOSITION` | Stroke внутри compound |
 | `CONSTRAINT_VIOLATION` | Окрашенная геометрия или отступ нарушают требование |
 
-API создаёт авторский candidate. Поддержка осей, morph, motion и других
-форматов требует собственных доказанных контрактов; она не выводится из
-валидной спецификации или SVG.
+У `compileDesignSpec` результат одного статического автора остаётся candidate.
+Для оптических опор и адресного движения используйте [`compileDesignSymbol`](authoring.md):
+он компилирует тот же DesignSpec в обычный `IconSymbol`.
 
 Правила fill, stroke и compound path следуют
 [SVG 2, Painting](https://www.w3.org/TR/SVG2/painting.html) и

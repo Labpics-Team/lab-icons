@@ -19,14 +19,14 @@ describe('starter из публичного tutorial', () => {
 
   it('изменение tutorial проходит в JSON и отрисовку без второго editable примера', () => {
     const original = authoringTutorialMaterial(document, entry);
-    const changed = authoringTutorialMaterial(document.replace('radius: 0.21', 'radius: 0.22'), entry);
+    const changed = authoringTutorialMaterial(document.replace('0.210 - 0.012 * small', '0.220 - 0.012 * small'), entry);
     expect(changed.spec.parts[0].geometry.radius).toBe(0.22);
     expect(changed.glyph.svg).not.toBe(original.glyph.svg);
     expect(changed.glyph.provenance.specSha256).not.toBe(original.glyph.provenance.specSha256);
   });
 
   it('build отказывает ошибочному tutorial до публикации starter', () => {
-    expect(() => authoringTutorialMaterial(document.replace('radius: 0.21', 'radius: -0.21'), entry)).toThrow('radius');
+    expect(() => authoringTutorialMaterial(document.replace('0.210 - 0.012 * small', '-0.210 - 0.012 * small'), entry)).toThrow('radius');
   });
 });
 

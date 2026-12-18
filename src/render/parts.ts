@@ -15,7 +15,7 @@ export function renderSymbolParts(data: SymbolData, variant: IconVariant, parts:
     const paths = [...entries].sort((a, b) => Number(!!a.negative) - Number(!!b.negative)).map(part => {
       const path = data.variants[variant].paths[part.pathIndex]!;
       const color = isolated ? part.negative ? 'black' : 'white' : 'currentColor';
-      const paint = path.stroke ? `fill="none" stroke="${color}" stroke-width="${sampleOpticalScalar(path.stroke.width, at)}" stroke-linecap="round" stroke-linejoin="round"`
+      const paint = path.stroke ? `fill="none" stroke="${color}" stroke-width="${sampleOpticalScalar(path.stroke.width, at)}" stroke-linecap="${path.stroke.linecap ?? 'round'}" stroke-linejoin="round"`
         : `fill="${color}"`;
       const offset = part.offsetX ? ` transform="translate(${sampleOpticalScalar(part.offsetX, at)} 0)"` : '';
       return `<path d="${opticalPathData(path, sampleOpticalPath(path, at), part.contourIndices)}" fill-rule="${path.fillRule}" ${paint}${offset}/>`;

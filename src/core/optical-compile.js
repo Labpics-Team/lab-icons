@@ -1,5 +1,5 @@
-import { parsePathData } from '../../src/core/path-data.js';
-import { projectedContourAreas } from '../../src/core/annulus-content-geometry.js';
+import { parsePathData } from './path-data.js';
+import { projectedContourAreas } from './annulus-content-geometry.js';
 
 const fields = { M: ['x', 'y'], L: ['x', 'y'], C: ['x1', 'y1', 'x2', 'y2', 'x', 'y'], Z: [] };
 const sparse = values => values.flatMap((value, index) => value === 0 ? [] : [index, value]);
@@ -13,7 +13,7 @@ const winding = path => {
 };
 
 /** Offline normalization keeps source curve correspondence; no point fitting. */
-export function opticalPathSource({ d, fillRule = 'nonzero', strokeWidth }) {
+export function opticalPathSource({ d, fillRule = 'nonzero', strokeWidth, strokeLinecap }) {
   if (!['nonzero', 'evenodd'].includes(fillRule)) throw new TypeError('optical path has an unsupported fill rule');
   const segments = parsePathData(d), coordinates = [];
   let commands = '';
@@ -26,11 +26,12 @@ export function opticalPathSource({ d, fillRule = 'nonzero', strokeWidth }) {
     }
   }
   if (strokeWidth !== undefined && (!Number.isFinite(strokeWidth) || strokeWidth <= 0)) throw new TypeError('optical stroke width must be positive');
+  if (strokeLinecap !== undefined && (strokeWidth === undefined || strokeLinecap !== 'butt' && strokeLinecap !== 'round')) throw new TypeError('optical stroke has an unsupported linecap');
   if (!commands.startsWith('M') || /Z[^M]/.test(commands) || strokeWidth === undefined &&
       (!commands.endsWith('Z') || (commands.match(/M/g)?.length ?? 0) !== (commands.match(/Z/g)?.length ?? 0))) {
     throw new TypeError('optical path requires closed corresponding contours');
   }
-  return { commands, coordinates, fillRule, ...(strokeWidth !== undefined && { strokeWidth }) };
+  return { commands, coordinates, fillRule, ...(strokeWidth !== undefined && { strokeWidth }), ...(strokeLinecap === 'butt' && { strokeLinecap }) };
 }
 
 /** Source-bound edits of individual supports. The source center is immutable. */
@@ -102,7 +103,8 @@ export function compileOpticalGrid({ axes, source, masters }) {
     const paths = master.paths.map(opticalPathSource);
     for (let index = 0; index < base.length; index++) {
       if (paths[index].commands !== base[index].commands || paths[index].fillRule !== base[index].fillRule ||
-          (paths[index].strokeWidth === undefined) !== (base[index].strokeWidth === undefined)) {
+          (paths[index].strokeWidth === undefined) !== (base[index].strokeWidth === undefined) ||
+          paths[index].strokeLinecap !== base[index].strokeLinecap) {
         throw new TypeError(`optical grid changed path correspondence or paint at ${key}/${index}`);
       }
       if (windings[index] && winding(paths[index]).some((sign, contour) => sign !== windings[index][contour])) {
@@ -118,9 +120,9 @@ export function compileOpticalGrid({ axes, source, masters }) {
   }
   const paths = base.map((path, pathIndex) => {
     const at = (w, o) => grid.get(`${w}/${o}`)[pathIndex];
-    const { strokeWidth, ...shape } = path;
+    const { strokeWidth, strokeLinecap, ...shape } = path;
     return { ...shape, terms: opticalCoefficients(path.coordinates, (w, o) => at(w, o).coordinates),
-      ...(strokeWidth !== undefined && { stroke: { width: opticalScalar(strokeWidth, (w, o) => at(w, o).strokeWidth) } }) };
+      ...(strokeWidth !== undefined && { stroke: { width: opticalScalar(strokeWidth, (w, o) => at(w, o).strokeWidth), ...(strokeLinecap && { linecap: strokeLinecap }) } }) };
   });
   return { axes: { weight: [...axes.weight], opsz: [...axes.opsz] }, paths };
 }

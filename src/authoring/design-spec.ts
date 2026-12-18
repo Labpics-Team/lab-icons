@@ -886,7 +886,10 @@ function lowerNegativeSpace(
 }
 
 export function lowerDesignSpec(value: unknown): LoweredDesignSpec {
-  const spec = parseDesignSpec(value);
+  return lowerParsedDesignSpec(parseDesignSpec(value));
+}
+
+function lowerParsedDesignSpec(spec: DesignSpec): LoweredDesignSpec {
   if (spec.composition.kind === 'compound' && spec.parts.some(({ paint }) => paint.kind === 'stroke')) {
     fail('UNSUPPORTED_COMPOSITION', 'composition', 'compound поддерживает только fill; stroke требует layers или mask-subtract');
   }
@@ -969,7 +972,7 @@ export function compileDesignSpec<TIcon extends string>(
     ? 24
     : positive(source.size, 'options.size', Number.MAX_VALUE);
   const spec = parseDesignSpec(value);
-  const lowered = lowerDesignSpec(spec);
+  const lowered = lowerParsedDesignSpec(spec);
   const specSha256 = `sha256:${sha256Hex(canonicalSpecJson(spec))}` as const;
   const parts: readonly GlyphPart[] = Object.freeze(lowered.parts.map((part, zIndex): GlyphPart => {
     const declaredAnchor = part.anchor === undefined ? undefined : lowered.anchors[part.anchor]!;

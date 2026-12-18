@@ -11,8 +11,8 @@ export interface OpticalPath {
   readonly fillRule: 'nonzero' | 'evenodd';
   /** 0/1 weight, 2/3 opsz, 4..7 weight-side × opsz-side interactions. */
   readonly terms: readonly (readonly [number, SparseOpticalDelta])[];
-  /** An explicit rounded centerline; absent means the authored filled contour. */
-  readonly stroke?: Readonly<{ width: OpticalScalar }>;
+  /** An explicit centerline with round joins and round caps unless specified. */
+  readonly stroke?: Readonly<{ width: OpticalScalar; linecap?: 'butt' }>;
 }
 export interface OpticalPosition {
   readonly weightSide: number;

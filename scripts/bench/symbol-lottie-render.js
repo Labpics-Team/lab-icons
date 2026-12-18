@@ -91,7 +91,8 @@ export async function runSymbolLottieCases({ lottie, icons, exportLottie, cases,
   }
   const receipts = [];
   for (const item of cases) for (const variant of item.variant ? [item.variant] : ['outline', 'filled'])
-    for (const weight of corpus || item.semantic ? [400] : [300, 400, 600]) for (const opsz of corpus || item.semantic ? [24] : [16, 24, 48]) {
+    for (const weight of corpus || item.semantic ? [item.options.weight ?? 400] : [300, 400, 600])
+      for (const opsz of corpus || item.semantic ? [item.options.opsz ?? 24] : [16, 24, 48]) {
     const request = { ...item.options, variant, weight, opsz, color: '#1234565e' };
     const result = exportLottie(item.symbol, request); assert(result.ok, item.name + ': ' + JSON.stringify(result));
     const animation = result.animation, before = JSON.stringify(animation), metadata = animation.meta.labIcons;

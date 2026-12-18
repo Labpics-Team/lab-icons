@@ -1,21 +1,31 @@
 import { buildSync } from 'esbuild';
 import { dirname } from 'node:path';
 import { runInNewContext } from 'node:vm';
+import { parseDocumentation } from './docs-markdown.js';
 
 /** Исполняется первый самостоятельный пример из публичного tutorial. */
 export function authoringTutorialExample(document) {
-  const code = document.match(/```ts\r?\n([\s\S]*?)\r?\n```/)?.[1];
+  const [code] = parseDocumentation(document).examples;
   if (!code || !code.includes("from '@labpics/icons/authoring'") ||
-      !/\bconst\s+glyph\s*=\s*compileDesignSpec\(/.test(code)) {
+      !/\bexport\s+function\s+beaconMaster\(/.test(code) || !/\bcompileDesignSymbol\(/.test(code)) {
     throw new Error('authoring consumer: tutorial не содержит самостоятельного public compile примера');
   }
   return code;
 }
 
+/** The static playground begins with the same neutral master as the public symbol. */
+export function authoringTutorialSource(example) {
+  return `${example}
+import { compileDesignSpec } from '@labpics/icons/authoring';
+const { axes } = beacon.data;
+const spec = beaconMaster({ variant: 'outline', weight: axes.weight[1], opsz: axes.opsz[1] });
+const glyph = compileDesignSpec(spec, { icon: beacon.id, size: axes.opsz[1] });`;
+}
+
 /** Доверенный tutorial исполняется при сборке; браузеру передаются только данные. */
 export function authoringTutorialMaterial(document, authoringEntry) {
   const bundle = buildSync({
-    stdin: { contents: `${authoringTutorialExample(document)}\nexport { beacon as spec, glyph };`,
+    stdin: { contents: `${authoringTutorialSource(authoringTutorialExample(document))}\nexport { spec, glyph };`,
       resolveDir: dirname(authoringEntry), loader: 'ts', sourcefile: 'authoring-tutorial.ts' },
     alias: { '@labpics/icons/authoring': authoringEntry },
     bundle: true, format: 'iife', globalName: 'tutorial', platform: 'browser',

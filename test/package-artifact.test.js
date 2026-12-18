@@ -185,9 +185,9 @@ function validPackage() {
   write(root, 'dist/ir/render.js', 'export const fixture = 1;\n');
   write(root, 'dist/ir/render.d.ts', "import type { GlyphIR } from './compiler.js';\nexport declare function renderGlyphSvg(glyph: GlyphIR): string;\n");
   write(root, 'dist/authoring/index.js', 'export const compileDesignSpec = () => ({});\n');
-  write(root, 'dist/authoring/index.d.ts', "export { compileDesignSpec } from './design-spec.js';\n");
-  write(root, 'dist/authoring/design-spec.d.ts', "import type { GlyphIR } from '../ir/compiler.js';\nexport type { SymbolSource } from './symbol-source.js';\nexport declare function compileDesignSpec(spec: unknown): GlyphIR;\n");
-  write(root, 'dist/authoring/symbol-source.d.ts', "export interface SymbolSource { readonly id: string }\n");
+  for (const file of ['index.d.ts', 'design-spec.d.ts', 'design-symbol.d.ts', 'symbol-source.d.ts']) {
+    write(root, `dist/authoring/${file}`, readFileSync(new URL(`../dist/authoring/${file}`, import.meta.url), 'utf8'));
+  }
   write(root, 'dist/motion/index.js', 'import "../ir/contour-runtime.js"; export const fixture = 1;\n');
   write(root, 'dist/motion/execution.d.ts', 'export interface SymbolPlayback { stop(): void }\n');
   write(root, 'dist/motion/symbol-state.d.ts', 'export interface SymbolController { dispose(): void }\n');

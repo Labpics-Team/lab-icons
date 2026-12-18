@@ -32,6 +32,27 @@ describe('Подключение иконок', () => {
     }
   });
 
+  it('исполняет новый символ из инструкции без регистрации в каталоге', () => {
+    const [source] = javascriptExamples(readFileSync(new URL('../docs/authoring.md', import.meta.url), 'utf8'));
+    const result = runExample(source + `
+      import assert from 'node:assert/strict';
+      import { renderIcon } from '@labpics/icons/render';
+      import { exportLottie, packDotLottie } from '@labpics/icons/lottie';
+      const options = { variant: 'filled', size: 16, weight: 526 };
+      assert.match(renderIcon(beacon, options), /maskUnits="userSpaceOnUse"/);
+      const client = createBeacon({ corner: 0.55 });
+      assert.notEqual(renderIcon(client, options), renderIcon(beacon, options));
+      assert.deepEqual(client.semantics.variants.filled.effects, beacon.semantics.variants.filled.effects);
+      assert.notEqual(renderIcon(client, { variant: 'outline', size: 24 }), renderIcon(beacon));
+      const exported = exportLottie(beacon, { ...options, gesture: 'scan' });
+      assert(exported.ok, exported.reason?.message);
+      assert.equal(exported.animation.meta.labIcons.gesture, 'scan');
+      assert(packDotLottie(exported.animation).length > 100);
+    `);
+    expect(result.error).toBeUndefined();
+    expect(result.status, result.stderr).toBe(0);
+  });
+
   it('сообщает об отсутствующем экспорте при исполнении примера', () => {
     const good = runExample("import { accessibilityOutline } from '@labpics/icons'; console.log(accessibilityOutline);");
     expect(good.error).toBeUndefined();

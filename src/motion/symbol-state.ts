@@ -154,7 +154,7 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
         paint.element.setAttribute('fill', 'none');
         paint.element.setAttribute('stroke', part.layer ? part.negative ? 'black' : 'white' : 'currentColor');
         paint.element.setAttribute('stroke-width', String(strokeWidth));
-        paint.element.setAttribute('stroke-linecap', 'round'); paint.element.setAttribute('stroke-linejoin', 'round');
+        paint.element.setAttribute('stroke-linecap', path.stroke?.linecap ?? 'round'); paint.element.setAttribute('stroke-linejoin', 'round');
       }
       stateChannels.set(paint, new Set(poseChannels));
     }

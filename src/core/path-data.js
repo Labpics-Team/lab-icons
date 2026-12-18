@@ -284,6 +284,49 @@ function arcPoint(c, theta) {
 }
 
 /**
+ * Lower on the authoring side only. A fixed four cubics per arc preserve
+ * correspondence across the optical supports, including sweeps crossing 90°.
+ * The authored SVG itself retains its exact arcs.
+ */
+export function cubicPathData(d, scale) {
+  let x = 0, y = 0, sx = 0, sy = 0, path = '';
+  const edge = (command, ...values) => { path += command + values.map(value => value * scale).join(' '); };
+  for (const seg of parsePathData(d)) {
+    if (seg.cmd === 'M') {
+      edge('M', sx = seg.x, sy = seg.y);
+    } else if (seg.cmd === 'L') {
+      edge('L', seg.x, seg.y);
+    } else if (seg.cmd === 'C') {
+      edge('C', seg.x1, seg.y1, seg.x2, seg.y2, seg.x, seg.y);
+    } else if (seg.cmd === 'Q') {
+      edge('C', x + (seg.x1 - x) * 2 / 3, y + (seg.y1 - y) * 2 / 3,
+        seg.x + (seg.x1 - seg.x) * 2 / 3, seg.y + (seg.y1 - seg.y) * 2 / 3, seg.x, seg.y);
+    } else if (seg.cmd === 'A') {
+      if (x === seg.x && y === seg.y) throw new RangeError('Optical arc has coincident endpoints');
+      const c = arcCenter(x, y, seg);
+      if (!c || !Number.isFinite(c.dTheta) || c.dTheta === 0) throw new RangeError('Optical arc is degenerate');
+      const cos = Math.cos(c.phi), sin = Math.sin(c.phi);
+      const step = c.dTheta / 4, tangent = 4 / 3 * Math.tan(step / 4);
+      const derivative = t => [-c.rx * Math.sin(t) * cos - c.ry * Math.cos(t) * sin,
+        -c.rx * Math.sin(t) * sin + c.ry * Math.cos(t) * cos];
+      let p = [x, y];
+      for (let i = 0; i < 4; i++) {
+        const a = c.theta1 + step * i, b = a + step;
+        const u = derivative(a), v = derivative(b);
+        const q = i === 3 ? [seg.x, seg.y] : arcPoint(c, b);
+        edge('C', p[0] + tangent * u[0], p[1] + tangent * u[1],
+          q[0] - tangent * v[0], q[1] - tangent * v[1], q[0], q[1]);
+        p = q;
+      }
+    } else {
+      edge('Z'); x = sx; y = sy; continue;
+    }
+    x = seg.x; y = seg.y;
+  }
+  return path;
+}
+
+/**
  * Угол θ лежит внутри развёртки [theta1, theta1+dTheta]?
  * θ нормализуется В ОКНО периода со стороны theta1 по модулю 2π — сдвиг
  * только в одну сторону (while t<theta1 t+=2π) пропускал кандидатов,

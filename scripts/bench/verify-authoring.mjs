@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
 import { assertRemoteBenchmark } from './measurement.js';
-import { authoringTutorialExample } from '../lib/authoring-tutorial.js';
+import { authoringTutorialExample, authoringTutorialSource } from '../lib/authoring-tutorial.js';
 export { authoringTutorialExample } from '../lib/authoring-tutorial.js';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -57,17 +57,23 @@ export function assertAuthoringRender(observed, expected) {
 }
 
 /** Types проверяются в consumer без source aliases; каждый запрет имеет свой diagnostic. */
-export function authoringTypeConsumer(example) {
-  return `${example}
-import type { CompileDesignSpecOptions, DesignSpecGlyph, DesignGeometry } from '@labpics/icons/authoring';
+export function authoringTypeConsumer() {
+  return `import { compileDesignSpec, compileDesignSymbol } from '@labpics/icons/authoring';
+import type { CompileDesignSpecOptions, DesignSpec, DesignSpecGlyph, DesignGeometry } from '@labpics/icons/authoring';
+import type { IconSymbol } from '@labpics/icons/render';
+declare const spec: DesignSpec;
+const symbol: IconSymbol = compileDesignSymbol({ icon: 'focus-beacon', master: () => spec, gestures: {
+  scan: { duration: 720, tracks: [{ partId: 'signal', property: 'rotate', stops: [[0, 0], [1, 360]] }] },
+} });
+void symbol;
 const options: CompileDesignSpecOptions = { icon: 'focus-beacon', variant: 'filled', size: 16 };
-const typedGlyph: DesignSpecGlyph = compileDesignSpec(beacon, options);
+const typedGlyph: DesignSpecGlyph = compileDesignSpec(spec, options);
 const shape: DesignGeometry = { kind: 'circle', center: 'center', radius: 0.2 };
 void typedGlyph; void shape;
 // @ts-expect-error — оптические оси здесь не принимаются.
-compileDesignSpec(beacon, { icon: 'invalid', axes: { weight: 1 } });
+compileDesignSpec(spec, { icon: 'invalid', axes: { weight: 1 } });
 // @ts-expect-error — variant является закрытым контрактом.
-compileDesignSpec(beacon, { icon: 'invalid', variant: 'bold' });
+compileDesignSpec(spec, { icon: 'invalid', variant: 'bold' });
 // @ts-expect-error — произвольный path не входит в геометрическую грамматику.
 const rawShape: DesignGeometry = { kind: 'path', d: 'M0 0L1 1' };
 // @ts-expect-error — внутренний модуль не является public subpath.
@@ -82,7 +88,7 @@ export async function verifyAuthoringConsumer({ browser, prepared, origin, outdi
   const document = readFileSync(join(prepared.source, 'docs/authoring.md'), 'utf8');
   const example = authoringTutorialExample(document);
   const typeSource = join(prepared.consumer, 'authoring-types.ts');
-  writeFileSync(typeSource, authoringTypeConsumer(example));
+  writeFileSync(typeSource, authoringTypeConsumer());
   const requireSource = createRequire(join(prepared.source, 'package.json'));
   const typescriptPackagePath = requireSource.resolve('typescript/package.json');
   const typescriptPackage = JSON.parse(readFileSync(typescriptPackagePath, 'utf8'));
@@ -92,30 +98,31 @@ export async function verifyAuthoringConsumer({ browser, prepared, origin, outdi
     '--target', 'es2022', '--lib', 'es2022,dom', typeSource],
   { cwd: prepared.consumer, stdio: 'inherit', windowsHide: true });
   const source = join(prepared.consumer, 'authoring-tutorial.ts');
-  const program = `${example}
+  const program = `${authoringTutorialSource(example)}
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { DesignSpecError } from '@labpics/icons/authoring';
+import { DesignSpecError, renderGlyphSvg } from '@labpics/icons/authoring';
 function refuses(action, code) {
   assert.throws(action, error => error instanceof DesignSpecError && error.code === code);
 }
-refuses(() => compileDesignSpec({ ...beacon, d: 'M0 0L1 1' }, { icon: 'unsafe' }), 'RAW_PATH_FORBIDDEN');
-refuses(() => compileDesignSpec(beacon, { icon: 'unsafe', axes: { weight: 1 } }), 'UNKNOWN_FIELD');
-refuses(() => compileDesignSpec({ ...beacon, composition: { kind: 'compound', fillRule: 'evenodd' } }, { icon: 'unsafe' }), 'UNSUPPORTED_COMPOSITION');
-const repeat = compileDesignSpec(beacon, { icon: 'focus-beacon', size: 24 });
+refuses(() => compileDesignSpec({ ...spec, d: 'M0 0L1 1' }, { icon: 'unsafe' }), 'RAW_PATH_FORBIDDEN');
+refuses(() => compileDesignSpec(spec, { icon: 'unsafe', axes: { weight: 1 } }), 'UNKNOWN_FIELD');
+refuses(() => compileDesignSpec({ ...spec, composition: { kind: 'compound', fillRule: 'evenodd' } }, { icon: 'unsafe' }), 'UNSUPPORTED_COMPOSITION');
+const repeat = compileDesignSpec(spec, { icon: beacon.id, size: axes.opsz[1] });
 assert.deepEqual(repeat, glyph);
+assert.equal(glyph.svg, beacon.outline);
 assert.equal(glyph.provenance.kind, 'design-spec');
 assert.equal(glyph.provenance.state, 'candidate');
-assert.equal(glyph.parts.length, beacon.parts.length);
+assert.equal(glyph.parts.length, spec.parts.length);
 for (const [index, part] of glyph.parts.entries()) {
-  assert.equal(part.id, beacon.parts[index].id);
-  assert.equal(part.role, beacon.parts[index].role);
+  assert.equal(part.id, spec.parts[index].id);
+  assert.equal(part.role, spec.parts[index].role);
   assert.equal(part.zIndex, index);
 }
 const renderings = [16,24,48].map(size => ({ size, svg: renderGlyphSvg(
-  compileDesignSpec(beacon, { icon: 'focus-beacon', size }), { instanceId: 'docs-' + size }),
+  compileDesignSpec(spec, { icon: beacon.id, size }), { instanceId: 'docs-' + size }),
 }));
-writeFileSync(process.argv[2], JSON.stringify({ glyph, spec: beacon, renderings, refusals: 3 }));
+writeFileSync(process.argv[2], JSON.stringify({ glyph, spec, renderings, refusals: 3 }));
 `;
   writeFileSync(source, program);
   const executable = join(prepared.consumer, 'authoring-tutorial.mjs');

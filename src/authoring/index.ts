@@ -22,3 +22,6 @@ export type {
 } from './design-spec.js';
 export { renderGlyphSvg } from '../ir/render.js';
 export type { SymbolSource, SymbolVariantSource, SymbolSourcePart } from './symbol-source.js';
+
+export { compileDesignSymbol } from './design-symbol.js';
+export type { DesignSymbolGesture, DesignSymbolOptions } from './design-symbol.js';

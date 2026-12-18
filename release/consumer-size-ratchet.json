@@ -116,7 +116,7 @@
   "recorded-motion": {
    "entry": "import { glyph, glyphCapabilities } from '@labpics/icons/ir';\nimport { compileSymbolEffect } from '@labpics/icons/motion';\nconsole.log(compileSymbolEffect(glyph({ icon: 'time' }), glyphCapabilities('time'), 'time.advance', { duration: 400 }));\n",
    "baselineBytes": 856452,
-   "baselineGzipBytes": 214254,
+   "baselineGzipBytes": 214252,
    "maxBytes": 865952,
    "maxGzipBytes": 217706
   },
@@ -256,14 +256,14 @@
   "gesture-reload-ir-reference": {
    "entry": "import { glyph, glyphCapabilities } from '@labpics/icons/symbols/reload';\nimport { renderGlyphSvg } from '@labpics/icons/ir/render';\nimport { compileSymbolEffect } from '@labpics/icons/motion';\nconst value = glyph();\nconsole.log(renderGlyphSvg(value), compileSymbolEffect(value, glyphCapabilities(), 'reload.cycle', { duration: 400 }));\n",
    "baselineBytes": 26771,
-   "baselineGzipBytes": 7887,
+   "baselineGzipBytes": 7885,
    "maxBytes": 31702,
    "maxGzipBytes": 9756
   },
   "gesture-refresh-ir-reference": {
    "entry": "import { glyph, glyphCapabilities } from '@labpics/icons/symbols/refresh';\nimport { renderGlyphSvg } from '@labpics/icons/ir/render';\nimport { compileSymbolEffect } from '@labpics/icons/motion';\nconst value = glyph();\nconsole.log(renderGlyphSvg(value), compileSymbolEffect(value, glyphCapabilities(), 'refresh.cycle', { duration: 400 }));\n",
    "baselineBytes": 28382,
-   "baselineGzipBytes": 8690,
+   "baselineGzipBytes": 8688,
    "maxBytes": 33313,
    "maxGzipBytes": 10574
   },
@@ -304,17 +304,17 @@
   },
   "one-family-lottie": {
    "entry": "import time from '@labpics/icons/symbols/time';\nimport { exportLottie } from '@labpics/icons/lottie';\nconsole.log(exportLottie(time, { gesture: 'advance' }));\n",
-   "baselineBytes": 52785,
-   "baselineGzipBytes": 20118,
-   "maxBytes": 52785,
-   "maxGzipBytes": 20118
+   "baselineBytes": 52931,
+   "baselineGzipBytes": 20180,
+   "maxBytes": 52931,
+   "maxGzipBytes": 20180
   },
   "one-family-dotlottie": {
    "entry": "import time from '@labpics/icons/symbols/time';\nimport { exportLottie, packDotLottie } from '@labpics/icons/lottie';\nconst result = exportLottie(time, { gesture: 'advance' });\nconsole.log(result.ok && packDotLottie(result.animation));\n",
-   "baselineBytes": 60870,
-   "baselineGzipBytes": 24037,
-   "maxBytes": 60870,
-   "maxGzipBytes": 24037
+   "baselineBytes": 61021,
+   "baselineGzipBytes": 24088,
+   "maxBytes": 61021,
+   "maxGzipBytes": 24088
   }
  }
 }

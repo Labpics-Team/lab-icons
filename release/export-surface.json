@@ -664,6 +664,7 @@
   "./authoring": [
     "DesignSpecError",
     "compileDesignSpec",
+    "compileDesignSymbol",
     "designSpecContract",
     "lowerDesignSpec",
     "parseDesignSpec",

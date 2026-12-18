@@ -35,7 +35,8 @@ import { compileSymbolMotion, compileSymbolFamilies, renderSymbolFamilyModule, s
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const TARGETS = ['ir', 'symbols', 'variations', 'content-variations', 'motion', 'lottie', 'export', 'authoring', 'states', 'state-variations', 'gestures', 'render'];
 // Motion сохраняет имена публичных exports; capsule задаёт имя glyph на своей границе.
-const MINIFIED_ENTRIES = new Set(['src/motion/index.ts', 'src/ir/author-capsule-runtime.ts']);
+const MINIFIED_ENTRIES = new Set(['src/motion/index.ts', 'src/ir/author-capsule-runtime.ts',
+  'src/authoring/index.ts', 'src/render/index.ts', 'src/lottie/index.ts']);
 const REQUIRED_DECLARATIONS = ['author-capsule-motion-types.d.ts', 'author-annulus-types.d.ts', 'author-content-types.d.ts', 'author-capsule-types.d.ts', 'author-catalog.generated.d.ts', 'author-provenance.d.ts', 'author-source.d.ts', 'authored-variation.d.ts', 'candidates.d.ts', 'catalog.generated.d.ts', 'compiler.d.ts', 'glyph-types.d.ts', 'index.d.ts', 'paint-types.d.ts', 'recipes.d.ts', 'render.d.ts', 'request.d.ts'];
 const read = (root, file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
 
@@ -220,6 +221,7 @@ async function compileIrTargets({ root, staging, preview = false }) {
     }
     copyFileSync(join(declarations, 'authoring/index.d.ts'), join(staging, 'authoring/index.d.ts'));
     copyFileSync(join(declarations, 'authoring/design-spec.d.ts'), join(staging, 'authoring/design-spec.d.ts'));
+    copyFileSync(join(declarations, 'authoring/design-symbol.d.ts'), join(staging, 'authoring/design-symbol.d.ts'));
     copyFileSync(join(declarations, 'authoring/symbol-source.d.ts'), join(staging, 'authoring/symbol-source.d.ts'));
     for (const [source, target] of [['types', 'state-types'], ['common-types', 'state-common-types'], ['contour-types', 'contour-state-types']]) {
       writeFileSync(join(staging, 'ir', `${target}.d.ts`), readFileSync(join(declarations, 'states', `${source}.d.ts`), 'utf8')

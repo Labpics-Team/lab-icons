@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-// @ts-expect-error Build-only JavaScript compiler.
-import { compileOpticalGrid } from '../scripts/lib/optical-grid.js';
+import { compileOpticalGrid } from '../src/core/optical-compile.js';
+import type { OpticalAxes } from '../src/render/optical-grid.js';
 import { renderIcon, type IconSymbol, type RenderIconOptions } from '../src/render/index.js';
 
-const axes = { weight: [300, 400, 600], opsz: [16, 24, 48] };
-const path = (x: number) => ({ d: `M0 0L${x} 0L${x} 8L0 8Z`, fillRule: 'evenodd' });
+const axes: OpticalAxes = { weight: [300, 400, 600], opsz: [16, 24, 48] };
+const path = (x: number) => ({ d: `M0 0L${x} 0L${x} 8L0 8Z`, fillRule: 'evenodd' as const });
 const compiled = compileOpticalGrid({ axes, source: [path(10)], masters: axes.weight.flatMap(weight => axes.opsz.map(opsz => ({
   weight, opsz, paths: [path(10 + (weight - 400) / 100 + (opsz - 24) / 8)],
 }))) });
