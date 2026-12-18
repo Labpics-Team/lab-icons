@@ -4,10 +4,7 @@ plugins {
     id("org.jetbrains.compose") version "1.12.2"
     application
 }
-kotlin {
-    jvmToolchain(21)
-    sourceSets.main { kotlin.srcDir(providers.gradleProperty("exportedIconSource").get()) }
-}
+kotlin { jvmToolchain(21) }
 dependencies {
     implementation("pics.lab:icons-compose:${providers.gradleProperty("iconsVersion").get()}")
     implementation(compose.desktop.currentOs)

@@ -215,7 +215,6 @@ try {
   const manifest = JSON.parse(new TextDecoder().decode(dot['manifest.json']));
   assert.equal(manifest.version, '2');
   assert(dot[`a/${manifest.animations[0].id}.json`]);
-  const kotlin = await download('kotlin'); assert.match(kotlin.name, /\.kt$/); assert.match(kotlin.bytes.toString(), /SymbolData/);
   await page.locator('#reduce-motion').check();
   await page.locator('#play').click();
   assert.equal(await page.locator('#progress').inputValue(), '1');
@@ -297,6 +296,6 @@ try {
     }
   }
   assert.deepEqual(errors, []); assert.deepEqual(failed, []);
-  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie/Kotlin downloads', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
-  console.log('Catalog: 330 symbols, rendered Geist, working copy, playback, four downloads, mobile focus and async close');
+  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
+  console.log('Catalog: 330 symbols, rendered Geist, working copy, playback, SVG/Lottie/dotLottie downloads, mobile focus and async close');
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

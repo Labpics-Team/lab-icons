@@ -42,7 +42,7 @@ function runConsumer({ expectations = expected } = {}) {
   const source = `import { readFileSync } from 'node:fs';
 import { compileSymbolEffect } from '@labpics/icons/motion';
 import { observeAuthorGlyph } from ${JSON.stringify(pathToFileURL(join(root, 'scripts/bench/author-oracle.js')).href)};
-import { matchesAuthoredCapsulePath } from ${JSON.stringify(pathToFileURL(join(root, 'scripts/bench/explorer-journey.js')).href)};
+import { matchesAuthoredCapsulePath } from ${JSON.stringify(pathToFileURL(join(root, 'scripts/lib/capsule-width-witness.js')).href)};
 ${authorVariationArtifactConsumerSource()}
 const expectedSymbols = JSON.parse(readFileSync(new URL('./author-expected.json', import.meta.url), 'utf8'));
 for (const [icon, variants] of Object.entries(expectedSymbols)) {

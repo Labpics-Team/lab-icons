@@ -1,7 +1,7 @@
 import * as motion from '@labpics/motion';
 import { createSymbolMotion, type MountedIcon, type SymbolPlayback } from '@labpics/icons/motion';
 import { renderIcon, type IconSymbol, type IconVariant, type RenderIconOptions } from '@labpics/icons/render';
-import { entries, families, loaders, nativeFiles, version } from '#catalog';
+import { entries, families, loaders, version } from '#catalog';
 
 const byId = new Map(entries.map(entry => [entry.id, entry]));
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -212,17 +212,12 @@ function download(content: string | Uint8Array, type: string, filename: string) 
 async function exportFile() {
   if (!symbol) return;
   const captured = { symbol, options: { ...options }, previous, animation: select('animation').value,
-    format: select('format').value, id: selectedId, family: familyId, color: input('color').value as `#${string}`,
+    format: select('format').value, id: selectedId, color: input('color').value as `#${string}`,
     frame: mounted?.element.outerHTML };
   message('export-status');
   try {
     if (captured.format === 'svg') {
       download((captured.frame ?? renderIcon(captured.symbol, captured.options)).replaceAll('currentColor', captured.color), 'image/svg+xml', `${captured.id}.svg`); return;
-    }
-    if (captured.format === 'kotlin') {
-      const filename = nativeFiles[captured.family ? `states/${captured.family}` : captured.id];
-      const response = await fetch(`kotlin/${filename}`); if (!response.ok) throw Error('load');
-      download(await response.text(), 'text/plain', filename); return;
     }
     const { exportLottie, packDotLottie } = await import('@labpics/icons/lottie');
     const result = exportLottie(captured.symbol, { ...captured.options, color: captured.color, duration,

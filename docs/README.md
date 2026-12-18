@@ -14,7 +14,7 @@
 - [Ширина микрофона](prepared-body-width.md)
 - [Движение стрелок](prepared-clock-hands.md)
 - [Смена выражения](expression-face.md)
-- [Создать собственный символ](authoring.md)
+- [Собрать свой символ через SDK](authoring.md)
 - [Обновить иконки из Figma](agent-workflow.md)
 - [Сборка и релиз](build-release.md)
 

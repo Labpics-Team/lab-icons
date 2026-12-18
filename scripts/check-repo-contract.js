@@ -142,14 +142,9 @@ function pnpmJobErrors({ relativePath, job, setups }) {
   const errors = [];
   const prefix = `${relativePath} job ${job.id}`;
   const checkouts = steps.filter(step => step.uses?.startsWith('actions/checkout@'));
-  const publicConsumer = relativePath === '.github/workflows/release-packages.yml' && job.id === 'verify-public';
 
   if (checkouts.length !== 1) {
     errors.push(`${prefix}: должен быть ровно один actions/checkout; найдено ${checkouts.length}`);
-  } else if (publicConsumer) {
-    if (checkouts[0].with?.ref !== '${{ needs.resolve.outputs.sha }}') {
-      errors.push(`${prefix}: проверяйте публичный пакет из той же ревизии, что выбрана для выпуска`);
-    }
   } else if (String(checkouts[0].with?.['fetch-depth']) !== '0') {
     errors.push(`${prefix}: checkout требует fetch-depth: 0 для образцов из истории`);
   }
@@ -178,7 +173,7 @@ function pnpmJobErrors({ relativePath, job, setups }) {
   }
 
   // Проверки потребителей дополняют сборку, а не повторяют её целиком.
-  const additionalConsumer = publicConsumer || relativePath === '.github/workflows/consumers.yml' ||
+  const additionalConsumer = relativePath === '.github/workflows/consumers.yml' ||
     relativePath === '.github/workflows/ci.yml' && job.id === 'native';
   if (!additionalConsumer && !hasCanonicalVerify(job.text)) {
     errors.push(`${prefix}: полный гейт должен запускаться канонической командой «pnpm verify»`);
@@ -233,7 +228,13 @@ function workflowErrors({ relativePath, text, jobs }) {
       errors.push(`${relativePath} job ${job.id}: pnpm verify есть, но pnpm/action-setup находится не в этом job`);
     }
   }
-  if (!hasSetup) errors.push(`${relativePath}: нет ни одного job с pnpm/action-setup`);
+  if (relativePath === '.github/workflows/release-packages.yml') {
+    // Этот workflow устанавливает уже собранный Maven-артефакт, а не npm-зависимости репозитория.
+    const checkouts = jobs.find(job => job.id === 'verify-public')?.steps.filter(step => step.uses?.startsWith('actions/checkout@')) ?? [];
+    if (checkouts.length !== 1 || checkouts[0].with?.ref !== '${{ needs.resolve.outputs.sha }}') {
+      errors.push(`${relativePath} job verify-public: проверяйте публичный пакет из той же ревизии, что выбрана для выпуска`);
+    }
+  } else if (!hasSetup) errors.push(`${relativePath}: нет ни одного job с pnpm/action-setup`);
 
   if (/^\s*(?:-\s+)?run:\s*(npm|yarn)\s+(ci|install)\b/m.test(text)) {
     errors.push(`${relativePath}: установка зависимостей разрешена только через pnpm`);
@@ -452,5 +453,5 @@ if (isMain) {
     for (const error of errors) console.error(`  - ${error}`);
     process.exit(1);
   }
-  console.log('check-repo-contract: OK — один pnpm/lockfile, CI и release выполняют канонический pnpm verify');
+  console.log('check-repo-contract: OK — один pnpm/lockfile, проверка сборки использует канонический pnpm verify');
 }

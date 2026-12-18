@@ -2,7 +2,6 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync
 import { basename, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { buildSync } from 'esbuild';
-import { nativeSymbolSource } from './lib/native-symbol.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -12,10 +11,8 @@ export async function buildIconCatalog({ repo = root, outDir = join(repo, 'previ
   const pkg = JSON.parse(readFileSync(join(repo, 'package.json'), 'utf8'));
   const ids = Object.keys(source.symbols).sort();
   const entries = [];
-  const native = {};
   mkdirSync(outDir, { recursive: true });
   mkdirSync(join(outDir, 'icons'), { recursive: true });
-  mkdirSync(join(outDir, 'kotlin'), { recursive: true });
   for (const id of ids) {
     const symbol = (await import(pathToFileURL(join(repo, 'dist/symbols', `${id}.js`)).href)).default;
     const families = Object.entries(source.stateFamilies).flatMap(([family, states]) =>
@@ -23,22 +20,12 @@ export async function buildIconCatalog({ repo = root, outDir = join(repo, 'previ
     entries.push({ id, families, animated: ['outline', 'filled'].some(variant =>
       Object.keys(symbol.semantics?.variants[variant].effects ?? {}).length > 0) });
     for (const variant of ['outline', 'filled']) writeFileSync(join(outDir, 'icons', `${id}-${variant}.svg`), symbol[variant]);
-    const file = nativeSymbolSource(symbol, source.symbols[id]);
-    writeFileSync(join(outDir, 'kotlin', file.file), file.source);
-    native[id] = file.file;
-  }
-  for (const [id] of Object.entries(source.stateFamilies)) {
-    const symbol = (await import(pathToFileURL(join(repo, 'dist/states', `${id}.js`)).href)).default;
-    const file = nativeSymbolSource(symbol, source.symbols[symbol.id],
-      { packageName: 'pics.lab.icons.states', exportId: `${id}-states` });
-    writeFileSync(join(outDir, 'kotlin', file.file), file.source);
-    native[`states/${id}`] = file.file;
   }
   const scratch = mkdtempSync(join(repo, '.catalog-build-'));
   try {
     const registry = join(scratch, 'registry.ts');
     writeFileSync(registry, `export const entries = ${JSON.stringify(entries)};\n` +
-      `export const families = ${JSON.stringify(source.stateFamilies)};\nexport const nativeFiles = ${JSON.stringify(native)};\n` +
+      `export const families = ${JSON.stringify(source.stateFamilies)};\n` +
       `export const version = ${JSON.stringify(pkg.version)};\nexport const loaders = {\n` +
       [...ids.map(id => [id, `symbols/${id}`]), ...Object.keys(source.stateFamilies).map(id => [`states/${id}`, `states/${id}`])]
         .map(([key, entry]) => `${JSON.stringify(key)}: () => import(${JSON.stringify(`@labpics/icons/${entry}`)}).then(module => module.default)`).join(',\n') + '\n};\n');
