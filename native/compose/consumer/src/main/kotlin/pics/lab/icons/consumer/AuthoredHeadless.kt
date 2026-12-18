@@ -84,6 +84,13 @@ fun headlessAuthoredSmoke() = runBlocking {
         pixel(turning, 1, 33, 97, true, "the same authorial scan must move the client signal to 171 degrees")
         pixel(turning, 1, 60, 60, false, "motion must not turn the cutout into background-coloured ink")
 
+        first.setState("active", durationMillis = 0).finish()
+        val active = raster(frame(24_000_000L))
+        pixel(active, 0, 84, 84, true, "the named state must choose the authored client shape")
+        check(half(active, 1).contentEquals(half(turning, 1))) { "switching state moved the other illustration" }
+        first.setState("idle", durationMillis = 0).finish()
+        check(half(raster(frame(28_000_000L)), 0).contentEquals(half(start, 0))) { "returning to idle changed the authored default" }
+
         first.setOptics(600f, 48f, 0).finish()
         val finishedBytes = frame(32_000_000L)
         val finished = raster(finishedBytes)
@@ -94,6 +101,6 @@ fun headlessAuthoredSmoke() = runBlocking {
         second.effect("scan", to = 0f, durationMillis = 0).finish()
         check(half(start, 1).contentEquals(half(raster(frame(64_000_000L)), 1))) { "returning this client gesture did not restore its raster" }
         File("build/native-icons-authored-headless.png").apply { parentFile.mkdirs(); writeBytes(finishedBytes) }
-        println("Installed authored Compose icons: two client shapes with one identity, two translucent tints and cutouts, isolated gesture, optical endpoint and exact return")
+        println("Installed authored Compose icons: two client shapes with one identity, two translucent tints and cutouts, named state, isolated gesture, optical endpoint and exact return")
     } finally { scene.close() }
 }

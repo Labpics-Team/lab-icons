@@ -87,6 +87,27 @@ function ring(radius = 0.24): DesignSpec {
     decorators: [{ id: 'negative', kind: 'knockout', partId: 'window', targetPartIds: ['shell'] }], negativeSpace: [],
   };
 }
+it('exports the same named states that web consumers see', () => {
+  const idle = compileDesignSymbol({ icon: 'client-ring', master: () => ring() });
+  const active = compileDesignSymbol({ icon: 'client-active', master: () => ring(0.3) });
+  const semantics = { ...idle.semantics!, states: { active, idle: { id: idle.id } } };
+  const expected = { ...idle, semantics };
+  const family = { ...idle, states: { idle, active }, semantics: { ...semantics, states: { active: { id: idle.id } } } };
+  const options = { packageName: 'client.icons' };
+  const svg = (symbol: typeof idle, state: string) => renderIcon(symbol, { size: 20, state });
+  expect(svg(family, 'active')).toBe(svg(expected, 'active'));
+  expect(svg(family, 'active')).not.toBe(svg(family, 'idle'));
+  expect(exportCompose(family, options)).toEqual(exportCompose(expected, options));
+
+  const embedded = { ...active, semantics: { ...active.semantics!, states: { absent: idle } } };
+  expect(exportCompose({ ...family, states: { ...family.states, active: embedded } }, options)).toEqual(exportCompose(expected, options));
+  expect(() => exportCompose({ ...idle, states: { selected: active } }, options)).toThrow(/reserves "selected"/);
+  const missing = { id: 'missing' } as unknown as typeof active;
+  expect(() => exportCompose({ ...idle, states: { active: missing } }, options)).toThrow(/active.*compiled artwork/);
+  const different = compileDesignSymbol({ icon: 'client-narrow', master: () => ring(), axes: { weight: [350, 400, 600], opsz: [16, 24, 48] } });
+  expect(() => exportCompose({ ...idle, states: { active: different } }, options)).toThrow(/active.*optical axes/);
+});
+
 it('keeps negative paint isolated, and distinct client drawings of the same symbol do not collide', () => {
   const icon = 'client-ring';
   const first = compileDesignSymbol({ icon, master: () => ring() });

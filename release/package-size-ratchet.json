@@ -12,8 +12,8 @@
    ]
   },
   "dist/authoring/compose.js": {
-   "baselineBytes": 5849,
-   "baselineGzipBytes": 2667,
+   "baselineBytes": 5653,
+   "baselineGzipBytes": 2630,
    "maxBytes": 5852,
    "maxGzipBytes": 2671,
    "allowedModules": [
