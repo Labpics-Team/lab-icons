@@ -415,7 +415,60 @@ try {
       assert.ok(await svg.isVisible(), `Expected a visible icon in #${id}`);
     }
   }
+  await page.setViewportSize({ width: 1440, height: 1120 });
+  const visiblePose = root => page.locator(`${root} svg [data-part]`).evaluateAll(paths => paths
+    .filter(path => Number(path.getAttribute('opacity')) > .99)
+    .map(path => [path.dataset.part, path.getAttribute('d')]).sort());
+  async function playbackTransition(opticsFirst) {
+    await page.goto(`${base}/?icon=play-circle`); await ready();
+    const tailor = async () => { await change('size', 16); await change('weight', 560); };
+    if (opticsFirst) await tailor();
+    await page.locator('#states [data-state="pause"]').click();
+    await page.locator('#animation').selectOption('transition');
+    if (!opticsFirst) await tailor();
+    await change('color', '#c93554');
+    const snippet = await copiedCode();
+    const file = JSON.parse((await download('lottie')).bytes);
+    // Observe the actual start and end, not just the unchanged label “Переход”.
+    const preview = [];
+    for (const phase of [0, 1]) { await change('progress', phase); preview.push(await visiblePose('#stage')); }
+    await page.addScriptTag({ path: fileURLToPath(import.meta.resolve('lottie-web/build/player/lottie.min.js')) });
+    const lottie = await page.evaluate(async animationData => {
+      const container = document.body.appendChild(document.createElement('span'));
+      container.style.cssText = 'display:block;width:16px;height:16px';
+      const player = window.lottie.loadAnimation({ container, renderer: 'svg', loop: false, autoplay: false, animationData });
+      try {
+        await new Promise((resolve, reject) => {
+          player.addEventListener('DOMLoaded', resolve);
+          player.addEventListener('data_failed', () => reject(new Error('Downloaded transition did not load')));
+        });
+        return [0, animationData.meta.labIcons.terminalFrame].map(frame => {
+          player.goToAndStop(frame, true);
+          return [...container.querySelectorAll('svg path')].filter(path => {
+            for (let node = path; node !== container; node = node.parentElement) {
+              if (node.tagName === 'defs' || Number(node.getAttribute('opacity') ?? 1) < .99) return false;
+            }
+            return true;
+          }).map(path => path.getAttribute('d')).sort();
+        });
+      } finally { player.destroy(); container.remove(); }
+    }, file);
+    await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+    await runSnippet(snippet + '\nwindow.__copiedView = view;');
+    const copy = [await visiblePose('#icon')];
+    await page.clock.runFor(Math.ceil(file.meta.labIcons.terminalFrame * 1000 / file.fr) + 32);
+    copy.push(await visiblePose('#icon'));
+    await page.evaluate(() => { window.__copiedView.dispose(); document.querySelector('#icon').remove(); });
+    await page.clock.resume();
+    assert.deepEqual(copy, preview, 'The copied appearance and both states must reproduce the mounted transition');
+    return { preview, lottie };
+  }
+  const opticsFirst = await playbackTransition(true);
+  assert(opticsFirst.preview[0].some(([part]) => part === 'play-mark') && opticsFirst.preview[1].some(([part]) => part === 'pause-first-bar'));
+  assert.notDeepEqual(opticsFirst.lottie[0], opticsFirst.lottie[1], 'The downloaded transition must actually change the sign');
+  assert.deepEqual(await playbackTransition(false), opticsFirst,
+    'Styling after choosing Play → Pause must keep the same fitted endpoints in preview, copied example and downloaded Lottie');
   assert.deepEqual(errors, []); assert.deepEqual(failed, []);
-  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'authored timing across preview, copied example and downloads', 'optics preserve the chosen export mode', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'portable SVG snapshots', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
+  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'authored timing across preview, copied example and downloads', 'styling preserves both semantic transition endpoints', 'optics preserve the chosen export mode', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'portable SVG snapshots', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
   console.log('Catalog: 330 symbols, rendered Geist, working copy, playback, SVG/Lottie/dotLottie downloads, mobile focus and async close');
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

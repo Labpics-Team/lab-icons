@@ -16,7 +16,7 @@ let familyId = '';
 let symbol: IconSymbol | undefined;
 let mounted: MountedIcon | undefined;
 let options: RenderIconOptions = { size: 24, weight: 400, opsz: 'auto', variant };
-let previous: RenderIconOptions | undefined;
+let transitionFrom: RenderIconOptions | undefined;
 let revision = 0;
 let clip: SymbolPlayback | undefined;
 let driver: Pick<SymbolPlayback, 'stop' | 'finish'> | undefined;
@@ -53,15 +53,23 @@ function updateAnimationChoices() {
   const animation = select('animation');
   const chosen = animation.value;
   const choices = [new Option('Без движения', ''), ...Object.keys(currentEffects()).map(id => new Option(label(id), id))];
-  if (previous) choices.push(new Option('Переход', 'transition'));
+  if (transitionFrom) choices.push(new Option('Переход', 'transition'));
   animation.replaceChildren(...choices);
   animation.value = choices.some(option => option.value === chosen) ? chosen : '';
   const disabled = !animation.value;
   for (const id of ['play', 'reverse', 'progress']) ($<HTMLButtonElement>(id)).disabled = disabled;
 }
+function sameContent(left: RenderIconOptions, right: RenderIconOptions) {
+  return left.state === right.state && left.date?.getTime() === right.date?.getTime() && left.timeZone === right.timeZone;
+}
 function apply(next: RenderIconOptions) {
   if (!mounted) return;
-  clearClip(); previous = { ...options }; options = { ...next };
+  clearClip();
+  // Tailor both endpoints of a content change without replacing its source pose.
+  transitionFrom = transitionFrom && !sameContent(transitionFrom, options) && sameContent(options, next)
+    ? { ...next, state: transitionFrom.state, date: transitionFrom.date, timeZone: transitionFrom.timeZone }
+    : options;
+  options = { ...next };
   mounted.set(options, { duration: 180, reducedMotion: input('reduce-motion').checked });
   updateAnimationChoices();
   updateDetail();
@@ -99,7 +107,7 @@ function code() {
   const path = familyId ? `states/${familyId}` : `symbols/${selectedId}`;
   const animation = select('animation').value;
   const target = `const element = document.querySelector('#icon');\nelement.style.color = '${input('color').value}';\n`;
-  if (animation) return `import icon from '@labpics/icons/${path}';\nimport { createSymbolMotion } from '@labpics/icons/motion';\nimport * as motion from '@labpics/motion';\n\n${target}const view = createSymbolMotion(motion).mount(element, icon, ${serializedOptions(animation === 'transition' && previous ? previous : options)});\n` +
+  if (animation) return `import icon from '@labpics/icons/${path}';\nimport { createSymbolMotion } from '@labpics/icons/motion';\nimport * as motion from '@labpics/motion';\n\n${target}const view = createSymbolMotion(motion).mount(element, icon, ${serializedOptions(animation === 'transition' && transitionFrom ? transitionFrom : options)});\n` +
     (animation === 'transition' ? `view.set(${serializedOptions(options)}, { duration: ${transitionDuration} });` : `view.effect('${animation}');`) + '\n// При удалении элемента: view.dispose();';
   return `import icon from '@labpics/icons/${path}';\nimport { renderIcon } from '@labpics/icons/render';\n\n${target}element.innerHTML = renderIcon(icon, ${serializedOptions(options)});`;
 }
@@ -139,7 +147,7 @@ async function choose(id: string, requestedFamily?: string, present = true) {
   syncModal();
   try {
     const next = await load(key); if (ownRevision !== revision) return;
-    mounted?.dispose(); symbol = next; selectedId = id; familyId = membership?.family ?? ''; previous = undefined;
+    mounted?.dispose(); symbol = next; selectedId = id; familyId = membership?.family ?? ''; transitionFrom = undefined;
     options = { size: Number(input('size').value), weight: Number(input('weight').value),
       opsz: input('auto-optics').checked ? 'auto' : Number(input('opsz').value), variant,
       ...(membership ? { state: membership.state } : {}),
@@ -168,7 +176,7 @@ function prepareClip() {
   if (!mounted) return;
   const animation = select('animation').value;
   const reducedMotion = input('reduce-motion').checked || preference.matches;
-  mounted.set(animation === 'transition' && previous ? previous : options, { duration: 0 });
+  mounted.set(animation === 'transition' && transitionFrom ? transitionFrom : options, { duration: 0 });
   clip = animation === 'transition'
     ? mounted.set(options, { duration: transitionDuration, reducedMotion })
     : mounted.effect(animation, { reducedMotion });
@@ -198,7 +206,7 @@ function play(reverse = false) {
   const duration = clip.duration;
   if (duration === 0) {
     if (reverse) {
-      mounted.set(select('animation').value === 'transition' && previous ? previous : options, { duration: 0 });
+      mounted.set(select('animation').value === 'transition' && transitionFrom ? transitionFrom : options, { duration: 0 });
       if (select('animation').value !== 'transition') mounted.effect(select('animation').value, { to: 0, duration: 0, reducedMotion: true });
     }
     clip = undefined; progress(end); return;
@@ -233,7 +241,7 @@ async function svgForExport(svg: string): Promise<string> {
 }
 async function exportFile() {
   if (!symbol) return;
-  const captured = { symbol, options: { ...options }, previous, animation: select('animation').value,
+  const captured = { symbol, options: { ...options }, transitionFrom, animation: select('animation').value,
     format: select('format').value, id: selectedId, color: input('color').value as `#${string}`,
     frame: mounted?.element.outerHTML };
   message('export-status');
@@ -243,8 +251,8 @@ async function exportFile() {
       download(await svgForExport(svg), 'image/svg+xml', `${captured.id}.svg`); return;
     }
     const { exportLottie, packDotLottie } = await import('@labpics/icons/lottie');
-    const playback = captured.animation === 'transition' && captured.previous
-      ? { transition: { from: captured.previous, to: captured.options }, duration: transitionDuration }
+    const playback = captured.animation === 'transition' && captured.transitionFrom
+      ? { transition: { from: captured.transitionFrom, to: captured.options }, duration: transitionDuration }
       : captured.animation ? { gesture: captured.animation } : {};
     const result = exportLottie(captured.symbol, { ...captured.options, color: captured.color, ...playback });
     if (!result.ok) { message('export-status', 'Это движение пока нельзя сохранить в выбранном формате. SVG текущего состояния доступен.'); return; }
