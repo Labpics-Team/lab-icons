@@ -31,7 +31,7 @@ for (const name of Object.keys(manifest.icons)) {
 }
 const [authorExample] = parseDocumentation(readFileSync(join(root, 'docs/authoring.md'), 'utf8')).examples;
 const source = `
-${corpus ? '' : authorExample}
+${corpus ? '' : authorExample + "\nimport { renderIcon } from '@labpics/icons/render';"}
 import lottie from 'lottie-web';
 import * as motion from '@labpics/motion';
 import { createSymbolMotion } from '@labpics/icons/motion';
@@ -61,7 +61,23 @@ const semantic = symbols.flatMap(symbol => ['outline', 'filled'].flatMap(variant
   { name: symbol.id + '/' + gesture + '/reduced', symbol, variant, semantic: true, options: { gesture, from: .83, to: .17, duration: 317, reducedMotion: true } },
   { name: symbol.id + '/' + gesture + '/still', symbol, variant, semantic: true, options: { gesture, from: .37, to: .37, duration: 317 } },
 ])));
+function overlappingFile() {
+  const id = 'client-connection';
+  const circle = (id, center, radius, role) => ({ id, role, geometry: { kind: 'circle', center, radius }, paint: { kind: 'fill' } });
+  const symbol = compileDesignSymbol({ icon: id, master: () => ({ version: 1,
+    anchors: [{ id: 'center', kind: 'canvas', at: 'center' },
+      { id: 'left', kind: 'polar', from: 'center', angle: 180, distance: .11 },
+      { id: 'right', kind: 'polar', from: 'center', angle: 0, distance: .11 }],
+    parts: [circle('lead', 'left', .245, 'body'), circle('trail', 'right', .245, 'body'), circle('cutout', 'center', .045, 'decorator')],
+    composition: { kind: 'mask-subtract', basePartIds: ['lead', 'trail'], subtractPartIds: ['cutout'] },
+    decorators: [{ id: 'punch', kind: 'knockout', partId: 'cutout', targetPartIds: ['lead', 'trail'] }], negativeSpace: [],
+  }) });
+  const variant = 'filled';
+  return { name: 'own-shared-ink', symbol, variant, semantic: true, options: {},
+    file: renderIcon(symbol, { variant }), inkAt: [[6, 12], [12, 9.25], [18, 12]], clearAt: [[12, 12], [2, 2]] };
+}
 const cases = corpus ? symbols.map(symbol => ({ name: symbol.id, symbol, options: {}, raw: raw[symbol.id] })) : [
+  overlappingFile(),
   ...semantic,
   { name: 'own-outline-scan', symbol: beacon, variant: 'outline', semantic: true, complete: true,
     options: { size: 16, weight: 526, opsz: 16, gesture: 'scan' } },

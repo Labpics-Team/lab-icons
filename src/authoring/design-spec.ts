@@ -6,8 +6,8 @@ import {
   type RecipeResult,
   type RecipeStrokePaint,
 } from '../ir/recipes.js';
-import type { DesignSpecGlyphProvenance, GlyphIR, GlyphPart } from '../ir/glyph-types.js';
-import { assembleGlyphSvg } from '../ir/svg-assembly.js';
+import type { DesignSpecGlyphProvenance, GlyphComposition, GlyphIR, GlyphPart } from '../ir/glyph-types.js';
+import { assembleGlyphCompound, assembleGlyphFrame, assembleGlyphLayers } from '../ir/svg-assembly.js';
 import { sha256Hex } from '../ir/sha256.js';
 // @ts-ignore — существующий zero-IO geometry owner пока JS-only.
 import { _canonicalPoint, _negativeSpaceConstraint, buildConstructivePrimitive } from '../core/glyph-operators.js';
@@ -958,6 +958,20 @@ function canonicalSpecJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** A DesignSpec owns the coverage of its unit canvas, not two copies of its paint. */
+function assembleDesignSpecSvg(parts: readonly GlyphPart[], composition: GlyphComposition, size: number, digest: string): string {
+  const [opening, closing] = assembleGlyphFrame([0, 0, 1, 1], [size, size]);
+  if (composition.kind === 'layers') return opening + assembleGlyphLayers(parts) + closing;
+  if (composition.kind === 'compound') return opening + assembleGlyphCompound(parts, composition.fillRule) + closing;
+  const byId = new Map(parts.map(part => [part.id, part]));
+  const paint = (ids: readonly string[], color: string) =>
+    assembleGlyphLayers(ids.map(id => byId.get(id)!)).replaceAll('currentColor', color);
+  const frame = 'x="0" y="0" width="1" height="1"', mask = `lab-icons-design-${digest.slice(7)}`;
+  return `${opening}<defs><mask id="${mask}" maskUnits="userSpaceOnUse" ${frame} mask-type="luminance">` +
+    `<rect ${frame} fill="#000"/>${paint(composition.basePartIds, '#fff')}${paint(composition.subtractPartIds, '#000')}` +
+    `</mask></defs><rect ${frame} mask="url(#${mask})"/>${closing}`;
+}
+
 /** DesignSpec → GlyphIR. */
 export function compileDesignSpec<TIcon extends string>(
   value: unknown,
@@ -1000,7 +1014,7 @@ export function compileDesignSpec<TIcon extends string>(
     viewBox,
     parts,
     d: parts.map(({ d }) => d).join(''),
-    svg: assembleGlyphSvg(viewBox, parts, lowered.composition, [size, size]),
+    svg: assembleDesignSpecSvg(parts, lowered.composition, size, specSha256),
     composition: lowered.composition,
     provenance: { kind: 'design-spec', specVersion: 1, specSha256, state: 'candidate' },
     designSpec: {

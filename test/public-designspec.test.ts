@@ -155,14 +155,11 @@ describe('публичный DesignSpec → GlyphIR → SVG', () => {
     expect(glyph.svg).toContain(`d="${glyph.parts[0]?.d}${glyph.parts[1]?.d}"`);
   });
 
-  it('mask-subtract рисует только base и изолирует ресурсы двух consumer instances', () => {
+  it('mask-subtract сохраняет имена частей и изолирует ресурсы двух экземпляров', () => {
     const glyph = compileDesignSpec(ring('mask-subtract'), { icon: 'focus-cutout' });
     expect(glyph.svg).toContain('maskUnits="userSpaceOnUse" x="0" y="0" width="1" height="1" mask-type="luminance"');
     expect(glyph.svg).toContain('data-part="body" data-role="body" fill="#fff"');
     expect(glyph.svg).toContain('data-part="hole" data-role="decorator" fill="#000"');
-    const visible = glyph.svg.split('</defs>')[1];
-    expect(visible).toContain('data-part="body"');
-    expect(visible).not.toContain('data-part="hole"');
     const first = renderGlyphSvg(glyph, { instanceId: 'first' });
     const second = renderGlyphSvg(glyph, { instanceId: 'second' });
     const firstId = /<mask id="([^"]+)"/.exec(first)?.[1];
