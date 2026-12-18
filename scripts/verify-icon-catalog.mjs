@@ -259,6 +259,46 @@ try {
   await page.locator('#play').click();
   assert.equal(await page.locator('#progress').inputValue(), '1');
   await page.locator('#reduce-motion').uncheck();
+  await page.locator('[data-variant="filled"]').click();
+  await page.locator('#animation').selectOption('advance');
+  await change('progress', .2);
+  const lightClock = (await download('svg')).bytes.toString();
+  await change('weight', '580');
+  await change('color', '#6237c5');
+  await change('progress', .74);
+  const boldClock = (await download('svg')).bytes.toString();
+  assert.equal((await download('svg')).bytes.toString(), boldClock, 'Downloading the same visible pose does not churn the file');
+  const standalone = await page.evaluate(async clocks => {
+    const parser = new DOMParser(), serialize = new XMLSerializer(), size = 96;
+    const image = async svg => {
+      const result = new Image();
+      result.src = 'data:image/svg+xml,' + encodeURIComponent(svg);
+      await result.decode();
+      return result;
+    };
+    const separate = await Promise.all(clocks.map(image));
+    const canvas = document.createElement('canvas');
+    canvas.width = size * 2; canvas.height = size;
+    const context = canvas.getContext('2d');
+    for (const [i, order] of [[0, 1], [1, 0]].entries()) {
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      order.forEach((clock, x) => context.drawImage(separate[clock], x * size, 0, size, size));
+      const reference = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      const pair = parser.parseFromString('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="24"/>', 'image/svg+xml').documentElement;
+      for (const [x, clock] of order.entries()) {
+        const svg = parser.parseFromString(clocks[clock], 'image/svg+xml').documentElement;
+        svg.setAttribute('x', String(x * 24));
+        pair.append(svg);
+      }
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(await image(serialize.serializeToString(pair)), 0, 0, canvas.width, canvas.height);
+      const together = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      if (together.some((value, pixel) => Math.abs(value - reference[pixel]) > 1)) return i + 1;
+    }
+    return 0;
+  }, [lightClock, boldClock]);
+  assert.equal(standalone, 0, 'Two SVG downloads must reproduce their separate visible poses when inlined together, in either order');
+  await page.locator('[data-variant="outline"]').click();
   await page.locator('#search').fill('calendar');
   await page.locator('[data-id="calendar-number"]').click();
   await page.waitForFunction(() => document.querySelector('#symbol-name').textContent === 'calendar-number' && !document.querySelector('#settings').disabled);
@@ -339,6 +379,6 @@ try {
     }
   }
   assert.deepEqual(errors, []); assert.deepEqual(failed, []);
-  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'optics preserve the chosen export mode', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
+  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'optics preserve the chosen export mode', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'portable SVG snapshots', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
   console.log('Catalog: 330 symbols, rendered Geist, working copy, playback, SVG/Lottie/dotLottie downloads, mobile focus and async close');
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
