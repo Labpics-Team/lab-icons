@@ -626,7 +626,7 @@ export function checkPackageArtifact({
         `import { isDeepStrictEqual } from 'node:util';\n` +
         // Oracle принадлежит test harness; публичные импорты ниже идут из установленного tarball.
         `import { observeAuthorGlyph, validateAuthorObservation } from ${JSON.stringify(pathToFileURL(join(cleanSource, 'scripts/bench/author-oracle.js')).href)};\n` +
-        `import { matchesAuthoredCapsulePath } from ${JSON.stringify(pathToFileURL(join(cleanSource, 'scripts/bench/explorer-journey.js')).href)};\n` +
+        `import { matchesAuthoredCapsulePath } from ${JSON.stringify(pathToFileURL(join(cleanSource, 'scripts/lib/capsule-width-witness.js')).href)};\n` +
         `import { accessibilityOutline } from '@labpics/icons';\n` +
         `import { outline as accessibilitySymbolOutline } from '@labpics/icons/symbols/accessibility';\n` +
         `import * as fullIr from '@labpics/icons/ir';\n` +

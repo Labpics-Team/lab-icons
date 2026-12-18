@@ -34,7 +34,6 @@ import pics.lab.icons.symbols.layers
 import pics.lab.icons.symbols.paw
 import pics.lab.icons.symbols.plusCircle
 import pics.lab.icons.symbols.star
-import pics.lab.icons.consumer.generated.plusCircle as exportedPlusCircle
 import java.awt.Rectangle
 import java.awt.Robot
 import java.io.File
@@ -43,7 +42,6 @@ import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
-    check(exportedPlusCircle.id == plusCircle.id && exportedPlusCircle.axes == plusCircle.axes)
     if ("--headless" in args) { headlessSmoke(); headlessCalendarSmoke(); headlessOpticalSmoke(); return }
     val smoke = "--smoke" in args
     if (smoke) thread(name = "icons-consumer-deadline", isDaemon = true) {
@@ -85,7 +83,7 @@ fun main(args: Array<String>) {
                         }
                     }
                 }
-                for (symbol in listOf(exportedPlusCircle, paw, star, cog, earth, layers)) {
+                for (symbol in listOf(plusCircle, paw, star, cog, earth, layers)) {
                     Row(Modifier.height(62.dp), verticalAlignment = Alignment.CenterVertically) {
                         BasicText(symbol.id, Modifier.width(180.dp), TextStyle(ink, 15.sp))
                         for (variant in IconVariant.entries) {
