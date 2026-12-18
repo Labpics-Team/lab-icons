@@ -20,7 +20,7 @@ let transitionFrom: RenderIconOptions | undefined;
 let revision = 0;
 let clip: SymbolPlayback | undefined;
 let driver: Pick<SymbolPlayback, 'stop' | 'finish'> | undefined;
-let position = 0;
+let position: number | undefined;
 let colorChanged = false;
 let detailOpener: HTMLElement | undefined;
 const modules = new Map<string, Promise<IconSymbol>>();
@@ -39,12 +39,16 @@ function load(id: string) {
   if (!modules.has(id)) modules.set(id, loaders[id]().catch(error => { modules.delete(id); throw error; }));
   return modules.get(id)!;
 }
-function progress(value: number) { position = value; input('progress').value = String(value); $('progress-value').textContent = `${Math.round(value * 100)}%`; }
+function progress(value?: number) {
+  position = value;
+  input('progress').value = String(value ?? 0);
+  $('progress-value').textContent = `${Math.round((value ?? 0) * 100)}%`;
+}
 function stop() {
   driver?.stop(); driver = undefined;
   $('play-label').textContent = 'Воспроизвести';
 }
-function clearClip() { stop(); clip?.stop(); clip = undefined; progress(0); }
+function clearClip() { stop(); clip?.stop(); clip = undefined; progress(); }
 function currentEffects() {
   const selected = options.state && symbol?.semantics?.states?.[options.state];
   return (selected && selected.semantics || symbol?.semantics)?.variants[variant].effects ?? {};
@@ -64,13 +68,18 @@ function sameContent(left: RenderIconOptions, right: RenderIconOptions) {
 }
 function apply(next: RenderIconOptions) {
   if (!mounted) return;
-  clearClip();
+  const same = sameContent(options, next);
+  const from = transitionFrom && !sameContent(transitionFrom, options) ? transitionFrom : undefined;
+  const animation = select('animation').value;
+  const frame = same && options.variant === next.variant && animation &&
+    (animation !== 'transition' || from) ? position : undefined;
+  if (frame === undefined) clearClip();
+  else { clip?.stop(); clip = undefined; }
   // Tailor both endpoints of a content change without replacing its source pose.
-  transitionFrom = transitionFrom && !sameContent(transitionFrom, options) && sameContent(options, next)
-    ? { ...next, state: transitionFrom.state, date: transitionFrom.date, timeZone: transitionFrom.timeZone }
-    : options;
+  transitionFrom = from && same ? { ...next, state: from.state, date: from.date, timeZone: from.timeZone } : options;
   options = { ...next };
-  mounted.set(options, { duration: 180, reducedMotion: input('reduce-motion').checked });
+  if (frame === undefined) mounted.set(options, { duration: 180, reducedMotion: input('reduce-motion').checked });
+  else seek(frame);
   updateAnimationChoices();
   updateDetail();
 }
@@ -198,7 +207,7 @@ function play(reverse = false) {
   if (driver && !reverse) { stop(); return; }
   stop();
   // The range rounds to its step, including to an endpoint before the last frame.
-  let start = position, end = reverse ? 0 : 1;
+  let start = position ?? 0, end = reverse ? 0 : 1;
   if (!clip || start === end) { clip?.stop(); clip = undefined; start = reverse ? 1 : 0; }
   // Preparation applies the current reduced-motion choice. Check that clip's
   // timing before choosing an immediate endpoint or creating a driver.

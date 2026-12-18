@@ -292,6 +292,13 @@ try {
   }, lottie);
   assert(previewShift > 0 && fileShifts.length === 1 && Math.abs(fileShifts[0] - previewShift) < .02,
     'At its first swing only the clapper should move, by the same amount in preview and downloaded Lottie');
+  await change('weight', 560);
+  assert.equal(await page.locator('#progress').inputValue(), '0.2', 'Tailoring the weight must keep the chosen gesture frame');
+  const tailoredFrame = (await download('svg')).bytes;
+  await change('progress', .2);
+  assert.deepEqual((await download('svg')).bytes, tailoredFrame, 'Download must keep the tailored frame without asking the user to seek again');
+  assert.notDeepEqual(tailoredFrame, svg.bytes, 'The saved frame must use the new weight');
+  await change('weight', 400);
   await page.clock.pauseAt(new Date('2026-11-19T00:01:00Z'));
   await change('progress', 0);
   await runSnippet(snippet + '\nwindow.__copiedView = view;');
