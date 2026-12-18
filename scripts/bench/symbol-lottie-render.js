@@ -129,6 +129,11 @@ export async function runSymbolLottieCases({ lottie, icons, exportLottie, cases,
         control?.seek(duration * progress);
         const frame = observationFrame(icon.element), svg = container.querySelector('svg'); assert(svg, item.name + ': player is empty');
         const actual = await raster(observedPlayer(svg, animation), frame), expected = await raster(canonicalSvg(icon.element), frame);
+        if (item.verifyInk) for (const pixels of [actual, expected]) {
+          const width = Math.ceil(frame[2] * scale);
+          const alpha = (x, y) => pixels[4 * (Math.floor((y - frame[1]) * scale) * width + Math.floor((x - frame[0]) * scale)) + 3];
+          item.verifyInk(alpha, variant, progress, () => Number.parseInt(request.color.slice(7), 16));
+        }
         const row = { name: item.name, variant, weight, opsz, progress, natural, ...compareSymbolPixels(actual, expected) };
         if (corpus) {
           const authored = await raster(authoredSvg(item.raw[variant], request.color), frame);

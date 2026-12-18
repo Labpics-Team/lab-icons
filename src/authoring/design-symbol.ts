@@ -1,4 +1,4 @@
-import { compileDesignSpec, DesignSpecError, type DesignSpec, type DesignSpecGlyph } from './design-spec.js';
+import { compileDesignSpec, deepFreeze, DesignSpecError, type DesignSpec, type DesignSpecGlyph } from './design-spec.js';
 import { sha256Hex } from '../ir/sha256.js';
 import { compileOpticalGrid, opticalScalar, type OpticalSourcePath } from '../core/optical-compile.js';
 // @ts-expect-error The same exact geometry utilities are used by DesignSpec and offline compilation.
@@ -39,14 +39,6 @@ function axis(value: OpticalAxis, at: string): OpticalAxis {
   check(Array.isArray(value) && value.length === 3 && value.every(n => Number.isFinite(n) && n > 0) &&
     value[0] < value[1] && value[1] < value[2], at, 'нужны три возрастающие положительные опоры');
   return [value[0], value[1], value[2]];
-}
-
-function freeze<T>(value: T): T {
-  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
-    for (const item of Object.values(value)) freeze(item);
-    Object.freeze(value);
-  }
-  return value;
 }
 
 function masterAt(options: DesignSymbolOptions, variant: IconVariant, weight: number, opsz: number, sourceSize: number): Master {
@@ -158,21 +150,21 @@ function compileVariant(options: DesignSymbolOptions, axes: OpticalAxes, variant
   let paths: readonly OpticalPath[];
   try { paths = compileOpticalGrid({ axes, source: source.paths, masters: grid }).paths; }
   catch (error) { throw new DesignSpecError('INVALID_VALUE', variant, error instanceof Error ? error.message : String(error)); }
-  // Instances of distinct client drawings of the same symbol must not share SVG mask IDs.
-  const key = `${options.icon}/${variant}/${sha256Hex(JSON.stringify([structure, paths]))}`;
-  const layer = composition.kind === 'mask-subtract' ? key : undefined;
-  const parts: SymbolPart[] = composition.kind === 'compound' ? [{ id: 'shape', key, pathIndex: 0, anchor: [12, 12] }]
-    : source.glyph.parts.map((part, pathIndex) => {
+  // Cutouts define the shared coverage. Within one polarity there is no paint order.
+  const identity = (geometry: unknown) => sha256Hex(JSON.stringify([options.icon, variant, axes, geometry]));
+  const authored = source.glyph.parts;
+  const cutouts = composition.kind === 'mask-subtract' ? composition.subtractPartIds : undefined;
+  const layer = cutouts && identity(cutouts.slice().sort().map(id => [id, paths[authored.findIndex(part => part.id === id)]]));
+  const parts: readonly SymbolPart[] = composition.kind === 'compound'
+    ? [{ id: 'shape', key: identity(paths[0]), pathIndex: 0, anchor: [12, 12] }]
+    : authored.map((part, pathIndex) => {
       const anchor = (dim: 0 | 1) => opticalScalar(part.anchor[dim] * span, (w, o) => grid[w * 3 + o]!.glyph.parts[pathIndex]!.anchor[dim] * span);
       const opticalAnchor = [anchor(0), anchor(1)] as const;
-      return { id: part.id, key: `${key}/${part.id}`, pathIndex, anchor: [opticalAnchor[0].base, opticalAnchor[1].base],
+      return { id: part.id, key: identity([layer, part.id, paths[pathIndex]]), pathIndex, anchor: [opticalAnchor[0].base, opticalAnchor[1].base],
         ...(opticalAnchor.some(value => value.terms.length) && { opticalAnchor }),
-        ...(layer && composition.kind === 'mask-subtract' && { layer, negative: composition.subtractPartIds.includes(part.id) }) };
+        ...(layer && { layer, negative: cutouts!.includes(part.id) }) };
     });
-  // A mask's author chooses the base/subtract paint order separately from part declaration.
-  const ordered = composition.kind === 'mask-subtract'
-    ? [...composition.basePartIds, ...composition.subtractPartIds].map(id => parts.find(part => part.id === id)!) : parts;
-  const semantic: SymbolVariantSemantics = { paintAtRest: true, parts: ordered, effects: compileGestures(options.gestures, variant, ordered) };
+  const semantic: SymbolVariantSemantics = { paintAtRest: true, parts, effects: compileGestures(options.gestures, variant, parts) };
   return { svg: source.glyph.svg, paths, semantic };
 }
 
@@ -183,7 +175,7 @@ export function compileDesignSymbol(options: DesignSymbolOptions): IconSymbol {
   const input = options.axes ?? axesDefault;
   const axes: OpticalAxes = { weight: axis(input.weight, 'weight'), opsz: axis(input.opsz, 'opsz') };
   const outline = compileVariant(options, axes, 'outline'), filled = compileVariant(options, axes, 'filled');
-  return freeze<IconSymbol>({ id: options.icon, outline: outline.svg, filled: filled.svg,
+  return deepFreeze<IconSymbol>({ id: options.icon, outline: outline.svg, filled: filled.svg,
     data: { version: 1, axes, variants: { outline: { paths: outline.paths }, filled: { paths: filled.paths } } },
     semantics: { variants: { outline: outline.semantic, filled: filled.semantic } } });
 }
