@@ -59,13 +59,17 @@ export function assertAuthoringRender(observed, expected) {
 /** Types проверяются в consumer без source aliases; каждый запрет имеет свой diagnostic. */
 export function authoringTypeConsumer() {
   return `import { compileDesignSpec, compileDesignSymbol } from '@labpics/icons/authoring';
+import { exportCompose } from '@labpics/icons/authoring/compose';
 import type { CompileDesignSpecOptions, DesignSpec, DesignSpecGlyph, DesignGeometry } from '@labpics/icons/authoring';
 import type { IconSymbol } from '@labpics/icons/render';
 declare const spec: DesignSpec;
 const symbol: IconSymbol = compileDesignSymbol({ icon: 'focus-beacon', master: () => spec, gestures: {
   scan: { duration: 720, tracks: [{ partId: 'signal', property: 'rotate', stops: [[0, 0], [1, 360]] }] },
 } });
-void symbol;
+const kotlin: string = exportCompose(symbol, { packageName: 'my.app.icons' }).source;
+void kotlin;
+// @ts-expect-error — в Compose переносится символ с опорами, не необработанный рецепт.
+exportCompose(spec, { packageName: 'my.app.icons' });
 const options: CompileDesignSpecOptions = { icon: 'focus-beacon', variant: 'filled', size: 16 };
 const typedGlyph: DesignSpecGlyph = compileDesignSpec(spec, options);
 const shape: DesignGeometry = { kind: 'circle', center: 'center', radius: 0.2 };
