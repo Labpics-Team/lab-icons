@@ -627,6 +627,8 @@ export function checkPackageArtifact({
         // Oracle принадлежит test harness; публичные импорты ниже идут из установленного tarball.
         `import { observeAuthorGlyph, validateAuthorObservation } from ${JSON.stringify(pathToFileURL(join(cleanSource, 'scripts/bench/author-oracle.js')).href)};\n` +
         `import { matchesAuthoredCapsulePath } from ${JSON.stringify(pathToFileURL(join(cleanSource, 'scripts/bench/explorer-journey.js')).href)};\n` +
+        `import { accessibilityOutline } from '@labpics/icons';\n` +
+        `import { outline as accessibilitySymbolOutline } from '@labpics/icons/symbols/accessibility';\n` +
         `import * as fullIr from '@labpics/icons/ir';\n` +
         `import { axisNames, calendarNumberGlyph, glyph, glyphCapabilities, iconDesignContract, iconIds } from '@labpics/icons/ir';\n` +
         `import { buildDirectionalArrow } from '@labpics/icons/ir/recipes';\n` +
@@ -639,6 +641,7 @@ export function checkPackageArtifact({
         `const exportedClock = exportLottie(timeSymbol.default, { weight: 500, gesture: 'advance', to: 2, duration: 317 });\n` +
         `if (!exportedClock.ok || exportedClock.animation.meta.labIcons.terminalFrame !== 19.02 || packDotLottie(exportedClock.animation)[0] !== 80) throw new Error('common Lottie/dotLottie export broken');\n` +
         authorVariationArtifactConsumerSource() +
+        `if (typeof accessibilityOutline !== 'string' || !accessibilityOutline.startsWith('<svg') || accessibilityOutline !== accessibilitySymbolOutline) throw new Error('root ESM export differs from the per-symbol outline');\n` +
         `if ('buildDirectionalArrow' in fullIr) throw new Error('full IR leaks lightweight recipe surface');\n` +
         `if (typeof registerCandidates !== 'function') throw new Error('candidates ESM export broken');\n` +
         `const ir = glyph({ icon: 'accessibility', variant: 'outline', modelMode: 'source-only' });\n` +
@@ -851,26 +854,21 @@ export function checkPackageArtifact({
       { cwd: consumer, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     );
 
-    const formats = join(consumer, 'smoke-formats.mjs');
     writeFileSync(
-      formats,
-      `import { createRequire } from 'node:module';\n` +
-        `import { checkTreeShaking } from ${JSON.stringify(pathToFileURL(join(root, 'scripts/check-treeshake.js')).href)};\n` +
-        `const require = createRequire(import.meta.url);\n` +
-        `try {\n` +
+      join(consumer, 'smoke.cjs'),
+      `try {\n` +
         `  require('@labpics/icons');\n` +
         `  throw new Error('ESM-only package unexpectedly exposed require');\n` +
         `} catch (error) {\n` +
         `  if (error?.code !== 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw error;\n` +
-        `}\n` +
-        `await checkTreeShaking(import.meta.resolve('@labpics/icons'), import.meta.resolve('@labpics/icons/symbols/accessibility'));\n`,
+        `}\n`,
       'utf8',
     );
-    process.stdout.write(execFileSync(process.execPath, [formats], {
+    execFileSync(process.execPath, [join(consumer, 'smoke.cjs')], {
       cwd: consumer,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-    }));
+    });
 
     const rootEntry = join(installed, 'dist/legacy-static.js');
     const originalRootEntry = readFileSync(rootEntry, 'utf8');

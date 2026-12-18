@@ -42,10 +42,12 @@ function cold(rows, baselineLabel, candidateLabel, maximumRatio) {
 /** Это анализ наблюдённых conjuncts; отсутствующий qualification не становится PASS. */
 export function analyzeConsumerReport(report) {
   const staticPairs = (report.staticPairs ?? []).map(pair => {
-    const imported = pair.bundles.find(row => row.label === 'imported');
+    const checkImport = label => ({
+      byteOverhead: bytes(pair.bundles, 'literal', label, 1.05),
+      staticRuntime: inspectStaticRuntime(pair.bundles.find(row => row.label === label)?.retainedInputs),
+    });
     return { icon: pair.icon, variant: pair.variant, artifact: pair.artifact, svgSha256: pair.svgSha256,
-      byteOverhead: bytes(pair.bundles, 'literal', 'imported', 1.05),
-      staticRuntime: inspectStaticRuntime(imported?.retainedInputs),
+      ...checkImport('imported'), rootImport: checkImport('root'),
       // Для static cold overhead не вводится новый target: r14 задаёт здесь bytes.
       conditionalColdRatio: cold(pair.browser, 'literal', 'imported') };
   });
@@ -54,7 +56,8 @@ export function analyzeConsumerReport(report) {
       bytes: bytes(glyphBundles(row, report.cases), 'baseline', 'candidate', 0.05) }));
   const comparableCold = (report.cases ?? []).filter(row => row.lane === 'retained-identical-output' && row.comparison?.sameGeometryComparison === true)
     .map(row => ({ id: row.id, conditionalInference: cold(row.browser.filter(value => value.count === 1), 'baseline', 'candidate', 0.8) }));
-  const byteFailure = staticPairs.some(row => row.byteOverhead.verdict === 'FAIL' || row.staticRuntime.verdict === 'FAIL') ||
+  const failedImport = row => row.byteOverhead.verdict !== 'PASS' || row.staticRuntime.verdict !== 'PASS';
+  const byteFailure = staticPairs.some(row => failedImport(row) || failedImport(row.rootImport)) ||
     defaultGlyphBytes.some(row => row.bytes.verdict === 'FAIL');
   return { version: 1, benchmarkVerdict: report.failure || byteFailure ? 'FAIL' : 'INCOMPLETE',
     staticPairs, defaultGlyphBytes, comparableCold,

@@ -4,12 +4,15 @@ import { bundleMeasurements, inspectStaticRuntime, staticAdapterSource } from '.
 
 const svg = '<svg viewBox="0 0 24 24"><path d="M1 1L23 23"/></svg>';
 
-async function adapter(variant, literal) {
-  const result = await build({ stdin: { contents: staticAdapterSource(variant, literal), sourcefile: 'consumer.js' },
+async function adapter(variant, literal, root = false) {
+  const result = await build({ stdin: { contents: staticAdapterSource(variant, literal, root), sourcefile: 'consumer.js' },
     bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', minify: true, metafile: true,
     plugins: [{ name: 'static-public-surface', setup(plugin) {
-      plugin.onResolve({ filter: /^@labpics\/icons\/symbols\/accessibility$/ }, () => ({ path: 'symbol', namespace: 'fixture' }));
-      plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({ contents: `export const outline=${JSON.stringify(svg)}; export const filled=${JSON.stringify(svg)};`, loader: 'js' }));
+      plugin.onResolve({ filter: /^@labpics\/icons(?:\/symbols\/accessibility)?$/ }, ({ path }) => ({ path, namespace: 'fixture' }));
+      plugin.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path }) => {
+        const names = path === '@labpics/icons' ? ['accessibilityOutline', 'accessibilityFilled'] : ['outline', 'filled'];
+        return { contents: names.map(name => `export const ${name}=${JSON.stringify(svg)};`).join(''), loader: 'js' };
+      });
     } }], logLevel: 'silent' });
   return { module: await import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString('base64')}`),
     bytes: result.outputFiles[0].contents, metafile: result.metafile };
@@ -17,7 +20,9 @@ async function adapter(variant, literal) {
 
 describe('matched static SVG consumer', () => {
   it.each(['outline', 'filled'])('named %s и literal сохраняют те же SVG bytes, без измерительного harness', async variant => {
-    const imported = await adapter(variant), literal = await adapter(variant, svg);
+    const imported = await adapter(variant), root = await adapter(variant, undefined, true), literal = await adapter(variant, svg);
+    expect(root.module.svg).toBe(svg);
+    expect(Object.keys(root.module)).toEqual(['svg']);
     expect(imported.module.svg).toBe(svg);
     expect(literal.module.svg).toBe(imported.module.svg);
     expect(Object.keys(imported.module)).toEqual(['svg']);

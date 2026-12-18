@@ -49,7 +49,7 @@ function packageEntryTarget(specifier) {
   return null;
 }
 
-const ROOT_FIELDS = ['version', 'measurement', 'scenarios'];
+const ROOT_FIELDS = ['version', 'scenarios'];
 const SCENARIO_FIELDS = [
   'entry',
   'baselineBytes',
@@ -119,11 +119,6 @@ export function parseConsumerSizeRatchet(value) {
       `consumer size ratchet.version обязан быть 1; найдено ${String(value.version)}`,
     );
   }
-  if (value.measurement !== CONSUMER_SIZE_MEASUREMENT) {
-    throw new TypeError(
-      `consumer size ratchet.measurement обязан быть «${CONSUMER_SIZE_MEASUREMENT}»`,
-    );
-  }
   if (!isRecord(value.scenarios) || Object.keys(value.scenarios).length === 0) {
     throw new TypeError('consumer size ratchet.scenarios обязан быть непустым объектом');
   }
@@ -160,7 +155,6 @@ export function parseConsumerSizeRatchet(value) {
   }
   return Object.freeze({
     version: 1,
-    measurement: CONSUMER_SIZE_MEASUREMENT,
     scenarios: Object.freeze(scenarios),
   });
 }

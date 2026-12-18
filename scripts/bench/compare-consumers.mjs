@@ -17,7 +17,7 @@ import { observeAuthorGlyph, validateAuthorObservation, validateAuthorStaticObse
 import { verifyExplorer } from './verify-explorer.mjs';
 import { verifyLottieConsumer } from './verify-lottie.mjs';
 import { verifyAuthoringConsumer } from './verify-authoring.mjs';
-import { bundleMeasurements, inspectStaticRuntime, staticAdapterSource } from './static-consumer.js';
+import { bundleMeasurements, makeStaticPair } from './static-consumer.js';
 import { inspectLoadingGraphs, loadingAdapterSource, validateLoadingIdentity, verifiedLoadingIcons, withIndependentBrowser } from './loading-consumer.js';
 import { contractEntrypoints } from '../lib/export-surface.js';
 
@@ -86,28 +86,6 @@ async function makeBundle(prepared, testCase, outdir) {
   const result = await build({ entryPoints: [entry], outfile, bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, metafile: true, logLevel: 'silent' });
   const bytes = readFileSync(outfile);
   return { file: outfile, bundleCompileMs: performance.now() - started, ...bundleMeasurements(bytes, result.metafile) };
-}
-
-async function makeStaticPair(prepared, variant, outdir) {
-  const installed = await import(pathToFileURL(join(prepared.packageRoot, 'dist/symbols/accessibility.js')).href);
-  const svg = installed[variant];
-  if (typeof svg !== 'string') throw new Error(`benchmark: installed static ${variant} отсутствует`);
-  const pair = { icon: 'accessibility', variant, artifact: prepared.tarballSha256, svgSha256: sha256(svg),
-    svgBytes: Buffer.byteLength(svg), completedBytes: svg.length, count: 1,
-    comparison: 'same installed SVG string; imported adapter versus literal; no historical geometry comparison', bundles: [], browser: [] };
-  for (const label of ['imported', 'literal']) {
-    const entry = join(prepared.consumer, `static-${variant}-${label}.mjs`);
-    writeFileSync(entry, staticAdapterSource(variant, label === 'literal' ? svg : undefined));
-    const file = join(outdir, `${prepared.label}-static-accessibility-${variant}-${label}.js`);
-    const result = await build({ entryPoints: [entry], outfile: file, bundle: true, format: 'esm', platform: 'browser',
-      target: 'es2022', minify: true, metafile: true, logLevel: 'silent' });
-    const facts = bundleMeasurements(readFileSync(file), result.metafile);
-    if (inspectStaticRuntime(facts.retainedInputs).verdict !== 'PASS') {
-      throw new Error(`benchmark: ${label}/${variant} retained catalog/authoring/motion/IR runtime`);
-    }
-    pair.bundles.push({ label, file, ...facts });
-  }
-  return pair;
 }
 
 async function makeLoadingPair(prepared, authorConsumer, outdir) {
