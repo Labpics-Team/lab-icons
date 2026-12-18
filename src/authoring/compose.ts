@@ -1,5 +1,5 @@
 import type { IconSymbol, SymbolData, SymbolPart, SymbolSemantics } from '../render/index.js';
-import { nativeSymbolSource } from '../core/compose-symbol.js';
+import { nativeSymbolSource } from './kotlin.js';
 
 export interface ComposeSymbolOptions {
   /** Package of the generated Kotlin file, e.g. "my.app.icons". */

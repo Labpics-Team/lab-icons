@@ -20,6 +20,7 @@ val generateSymbols by tasks.registering(Exec::class) {
     inputs.dir(file("../../symbols"))
     inputs.dir(file("../../scripts/lib"))
     inputs.dir(file("../../src/core"))
+    inputs.file(file("../../src/authoring/kotlin.js"))
     inputs.dir(file("../../src/render"))
     inputs.file(file("../../scripts/export-native-symbols.mjs"))
     inputs.property("preview", providers.gradleProperty("previewSymbols").orElse("false"))

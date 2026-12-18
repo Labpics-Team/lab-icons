@@ -12,13 +12,13 @@
    ]
   },
   "dist/authoring/compose.js": {
-   "baselineBytes": 5852,
-   "baselineGzipBytes": 2671,
+   "baselineBytes": 5849,
+   "baselineGzipBytes": 2667,
    "maxBytes": 5852,
    "maxGzipBytes": 2671,
    "allowedModules": [
     "src/authoring/compose.ts",
-    "src/core/compose-symbol.js"
+    "src/authoring/kotlin.js"
    ],
    "forbiddenNeedles": [
     "sourceMappingURL"

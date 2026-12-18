@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { nativeSymbolSource as generated, propertyName } from '../../src/core/compose-symbol.js';
+import { nativeSymbolSource as generated, propertyName } from '../../src/authoring/kotlin.js';
 
 export function nativeSymbolSource(symbol, anatomy, options) {
   const { file, source, bytes } = generated(symbol, anatomy, options);
