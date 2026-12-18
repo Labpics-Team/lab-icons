@@ -23,6 +23,8 @@ export function authoringComposeSource(example) {
   return `${example}
 import { exportCompose } from '@labpics/icons/authoring/compose';
 const packageName = 'client.icons';
-export const kotlin = [exportCompose(beacon, { packageName, name: 'focus-beacon' }),
-  exportCompose(createBeacon({ corner: .55 }), { packageName, name: 'client-beacon-2' })];`;
+const client = createBeacon({ corner: .55 });
+const family = { ...beacon, states: { idle: beacon, active: client } };
+export const kotlin = [exportCompose(family, { packageName, name: 'focus-beacon' }),
+  exportCompose(client, { packageName, name: 'client-beacon-2' })];`;
 }

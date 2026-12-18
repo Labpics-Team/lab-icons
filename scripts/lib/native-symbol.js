@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { nativeSymbolSource as generated, propertyName } from '../../src/authoring/kotlin.js';
 
-export function nativeSymbolSource(symbol, anatomy, options) {
-  const { file, source, bytes } = generated(symbol, anatomy, options);
+export function nativeSymbolSource(symbol, options) {
+  const { file, source, bytes } = generated(symbol, options);
   return { file, source, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
 

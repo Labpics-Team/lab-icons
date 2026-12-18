@@ -2,7 +2,6 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join, resolve } from 'node:path';
 import { compileOpticalCorpus } from './lib/optical-corpus.js';
-import { loadSymbolSource } from './lib/symbol-source.js';
 import { nativeSymbolSource, nativeSymbolTests } from './lib/native-symbol.js';
 import { compileSemanticCorpus } from './lib/symbol-motion.js';
 import { build } from 'esbuild';
@@ -17,12 +16,12 @@ for (let index = 0; index < args.length; index++) {
 }
 const { preview } = options;
 const output = options.output ? resolve(options.output) : join(root, 'native/compose/build/generated/symbols');
-const corpus = compileOpticalCorpus(root, { preview }), document = loadSymbolSource(root);
+const corpus = compileOpticalCorpus(root, { preview });
 const { semantics, families } = compileSemanticCorpus(root, corpus);
 for (const symbol of Object.values(corpus.symbols)) symbol.semantics = semantics[symbol.id];
-const files = Object.values(corpus.symbols).map(symbol => ({ id: symbol.id, ...nativeSymbolSource(symbol, document.symbols[symbol.id]) }));
+const files = Object.values(corpus.symbols).map(symbol => ({ id: symbol.id, ...nativeSymbolSource(symbol) }));
 for (const [id, family] of Object.entries(families)) {
-  const { file, ...result } = nativeSymbolSource(family, document.symbols[family.id],
+  const { file, ...result } = nativeSymbolSource(family,
     { packageName: 'pics.lab.icons.states', exportId: `${id}-states` });
   files.push({ id: `${id}-states`, file, ...result });
 }
