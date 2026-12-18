@@ -162,17 +162,22 @@ function signalLevels(icon, variant, declaration, parts) {
   return [gesture];
 }
 
-/** Направление задано автором; общий пик равен 1/8 соответствующей стороны
- * viewBox. Оболочка с внутренним знаком требует отдельно адресуемой анатомии. */
+/** Одна явно названная управляющая часть. Прежний ход 1/8 стороны
+ * остаётся для цельного знака; для раздельных форм ход выбирает автор. */
 function directionNudge(icon, variant, declaration, parts, source) {
-  fields(declaration, ['law', 'partId', 'direction'], `${icon}/${variant}.gesture`);
+  const explicit = Object.hasOwn(declaration, 'amplitude');
+  fields(declaration, ['law', 'partId', 'direction', ...(explicit ? ['amplitude'] : [])], `${icon}/${variant}.gesture`);
+  if (explicit && (!Number.isFinite(declaration.amplitude) || declaration.amplitude <= 0)) {
+    refuse('LAW_SEMANTICS_UNSUPPORTED', `${icon}/${variant}: amplitude — положительный ход в единицах viewBox`);
+  }
   if (!['left', 'right', 'up', 'down'].includes(declaration.direction)) {
     refuse('LAW_SEMANTICS_UNSUPPORTED', `${icon}/${variant}: direction.nudge требует явно объявленное физическое направление left/right/up/down`);
   }
   const part = parts.find(item => item.id === declaration.partId);
-  if (!part || parts.length !== 1 || part.role !== 'control' ||
+  const stationary = parts.length === 1 || explicit && parts.every(item => item === part || item.role === 'container');
+  if (!part || !stationary || part.role !== 'control' ||
       part.topologySignature.includes('|') || !part.topologySignature.endsWith('Z')) {
-    refuse('LAW_TOPOLOGY_UNSUPPORTED', `${icon}/${variant}: direction.nudge требует одну целую замкнутую управляющую часть`);
+    refuse('LAW_TOPOLOGY_UNSUPPORTED', `${icon}/${variant}: direction.nudge требует отдельный замкнутый управляющий контур; для неподвижного окружения нужен авторский ход`);
   }
   const { width, height } = iconGeometry(source.artifactSvg).viewBox;
   const horizontal = declaration.direction === 'left' || declaration.direction === 'right';
@@ -183,7 +188,7 @@ function directionNudge(icon, variant, declaration, parts, source) {
     partIds: [part.id], progress: 'normalized-0-to-1',
     tracks: [{ partId: part.id, kind: 'translate', axis: horizontal ? 'x' : 'y',
       unit: 'viewBox', interpolation: 'linear',
-      stops: [{ at: 0, value: 0 }, { at: 0.5, value: sign * (horizontal ? width : height) / 8 }, { at: 1, value: 0 }] }],
+      stops: [{ at: 0, value: 0 }, { at: 0.5, value: sign * (declaration.amplitude ?? (horizontal ? width : height) / 8) }, { at: 1, value: 0 }] }],
   };
   validateMotionGesture(gesture);
   return [gesture];
@@ -273,7 +278,7 @@ function compileAuthorAnatomyResult(baseline, document, grid, options) {
     refuse('SOURCE_MISMATCH', 'анатомия относится к другому файлу или версии Figma');
   }
 
-  const output = {}, evidence = {}, contentEvidence = {}, capsuleEvidence = {}, jointEvidence = {};
+  const output = {}, gesturesByVariant = {}, evidence = {}, contentEvidence = {}, capsuleEvidence = {}, jointEvidence = {};
   for (const icon of Object.keys(document.icons).sort()) {
     if (!NAME.test(icon) || !Object.hasOwn(baseline.icons, icon)) {
       refuse('ANNOTATION_INVALID', `нет авторского семейства ${icon}`);
@@ -386,6 +391,7 @@ function compileAuthorAnatomyResult(baseline, document, grid, options) {
         schemaVersion: document.schemaVersion, source: document.source, icon, variant,
         declaration: legacyDeclaration, gestures, ...(variation && { variation }),
       })).digest('hex');
+      if (gestures.length) gesturesByVariant[label] = gestures;
       if (declaration.scope === 'motion' && options.scope === 'source') continue;
       output[label] = {
         ...source.sourceContract,
@@ -399,7 +405,7 @@ function compileAuthorAnatomyResult(baseline, document, grid, options) {
       };
     }
   }
-  return freezeTree({ contracts: output, evidence, contentEvidence, capsuleEvidence, jointEvidence });
+  return freezeTree({ contracts: output, gesturesByVariant, evidence, contentEvidence, capsuleEvidence, jointEvidence });
 }
 
 /** Существующие build consumers сохраняют прежнюю форму source contracts. */
