@@ -210,6 +210,16 @@ try {
   await runSnippet(await copiedCode());
   assert.equal(await page.locator('#icon svg').getAttribute('width'), '24');
   assert(await page.locator('#icon svg path').count() > 0);
+  const staticFile = await download('lottie');
+  const staticLottie = JSON.parse(staticFile.bytes);
+  assert.equal(staticFile.name, 'time.json');
+  assert(staticLottie.layers.length > 0, 'A static export must still contain the symbol');
+  assert.equal(staticLottie.op - staticLottie.ip, 1, 'No motion exports one frame');
+  const staticArchive = await download('dotlottie');
+  assert.equal(staticArchive.name, 'time.lottie');
+  const archiveFiles = unzipSync(staticArchive.bytes);
+  const animationId = JSON.parse(Buffer.from(archiveFiles['manifest.json'])).animations[0].id;
+  assert.deepEqual(JSON.parse(Buffer.from(archiveFiles[`a/${animationId}.json`])), staticLottie);
   await page.locator('#animation').selectOption('advance');
   await runSnippet((await copiedCode()) + '\nwindow.__copiedView = view;');
   await page.evaluate(() => { window.__copiedView.dispose(); document.querySelector('#icon').remove(); });
