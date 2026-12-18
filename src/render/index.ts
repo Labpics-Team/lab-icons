@@ -34,6 +34,8 @@ export interface SymbolPart {
   /** Parts whose coverage is painted once share an isolated layer, optionally with subtraction. */
   readonly layer?: string;
   readonly negative?: boolean;
+  /** @internal Certified axis padding fractions for an authored flat stroke before rotation. */
+  readonly flatStroke?: readonly [number, number];
 }
 export interface SymbolPointProjection {
   readonly basis: readonly [number, number, number];

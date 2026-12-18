@@ -155,3 +155,54 @@ it('does not silently invent motion for disjoint parts or hide a missing axis su
   const symbol = compileDesignSymbol({ icon: 'pair', master: line, axes: { weight: [250, 400, 650], opsz: [16, 20, 32] } });
   expect(renderIcon(symbol)).toBe(compileDesignSpec(line({ variant: 'outline', weight: 400, opsz: 20 }), { icon: 'pair', size: 20 }).svg);
 });
+
+function opticalBar(
+  { weight }: Pick<Position, 'weight'>,
+  linecap: 'round' | 'butt' = 'butt',
+  end: readonly [number, number] = [.95, .5],
+  width = .04 + (weight - 300) * .0003,
+): DesignSpec {
+  const x = end[0] - .5, y = end[1] - .5;
+  return {
+    version: 1,
+    anchors: [center, { id: 'left', kind: 'polar', from: 'center', angle: 180, distance: .45 },
+      { id: 'right', kind: 'polar', from: 'center', angle: Math.atan2(y, x) * 180 / Math.PI, distance: Math.hypot(x, y) }],
+    parts: [{ id: 'bar', role: 'ink', geometry: { kind: 'line', from: 'left', to: 'right' },
+      paint: { kind: 'stroke', width, linecap } }],
+    composition: { kind: 'layers' }, decorators: [], negativeSpace: [],
+  };
+}
+
+it('keeps straight stroke ends when the optical width grows, including the exported canvas', () => {
+  const icon = 'optical-bar';
+  const heavy = compileDesignSpec(opticalBar({ weight: 600 }), { icon });
+  expect(heavy.parts[0]!.d).toBe('M0.05 0.5L0.95 0.5');
+  expect(() => compileDesignSpec(opticalBar({ weight: 600 }, 'round'), { icon })).toThrow(/canvas-containment/);
+  const symbol = compileDesignSymbol({ icon, master: at => opticalBar(at) });
+  for (const weight of [300, 500, 600]) {
+    const position = { size: 16, weight, opsz: 32 };
+    const [bar] = resolveSymbolPose(symbol, position).paints;
+    expect(Array.from(bar!.coordinates)).toEqual([expect.closeTo(1.2, 9), 12, expect.closeTo(22.8, 9), 12]);
+    expect(bar!.strokeWidth).toBeCloseTo(24 * (.04 + (weight - 300) * .0003), 9);
+    expect(renderIcon(symbol, position)).toContain('stroke-linecap="butt"');
+  }
+  for (const options of [{ weight: 600 }, { transition: { from: { weight: 300 }, to: { weight: 600 } } }]) {
+    const lottie = exportLottie(symbol, options);
+    expect(lottie.ok).toBe(true);
+    if (!lottie.ok) throw new Error(lottie.reason.message);
+    expect(lottie.animation).toMatchObject({ w: 24, h: 24 });
+    expect(lottie.animation.meta.labIcons!.offset.every(value => value === 0)).toBe(true);
+  }
+});
+
+it('does not certify axes from endpoint ink boxes when the stroke turns in between', () => {
+  const icon = 'turning-bar';
+  const master = ({ weight }: Position) =>
+    opticalBar({ weight }, 'butt', weight === 300 ? [.03, .5015] : [.45, .6], .12);
+  for (const weight of [300, 400, 600]) {
+    expect(compileDesignSpec(master({ weight, variant: 'outline', opsz: 16 }), { icon }).parts).toHaveLength(1);
+  }
+  // With the endpoints interpolated, dx crosses zero, and the .06 half-width
+  // extends past the left edge from the fixed x=.05 endpoint.
+  expect(() => compileDesignSymbol({ icon, master })).toThrow(/canvas/);
+});

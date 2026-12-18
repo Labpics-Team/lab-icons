@@ -178,7 +178,7 @@ async function compileIrTargets({ root, staging, preview = false }) {
       bundle(root, staging, 'src/ir/recipes.ts', 'ir/recipes.js'),
       bundle(root, staging, 'src/ir/render.ts', 'ir/render.js'),
       bundle(root, staging, 'src/render/index.ts', 'render/index.js'),
-      bundle(root, staging, 'src/authoring/index.ts', 'authoring/index.js'),
+      bundle(root, staging, 'src/authoring/index.ts', 'authoring/index.js', ['../ir/render.js']),
       bundle(root, staging, 'src/authoring/compose.ts', 'authoring/compose.js'),
       bundle(root, staging, 'src/ir/candidates.ts', 'ir/candidates.js', ['./index.js']),
       bundle(root, staging, 'src/motion/index.ts', 'motion/index.js', ['../ir/contour-runtime.js']),
