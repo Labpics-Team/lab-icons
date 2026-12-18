@@ -166,9 +166,10 @@ try {
     return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) };
   }
   async function copiedCode() {
+    const expected = await page.locator('#import-code').textContent();
     await page.locator('#copy').click();
-    await page.waitForFunction(() => document.querySelector('#copy-status').textContent === 'Скопировано');
-    return page.evaluate(() => navigator.clipboard.readText());
+    await page.waitForFunction(async code => await navigator.clipboard.readText() === code, expected);
+    return expected;
   }
   async function runSnippet(source) {
     await page.evaluate(() => { window.__copiedView?.dispose(); document.querySelector('#icon')?.remove(); const element = document.createElement('span'); element.id = 'icon'; document.body.append(element); });
@@ -217,6 +218,18 @@ try {
     } finally { history.replaceState = replace; observer.disconnect(); }
   });
   assert.deepEqual(optics, { weights: ['500', '400'], navigations: 0, selectionChanges: 0 });
+  const themedCode = await copiedCode();
+  await page.evaluate(() => {
+    const app = document.body.appendChild(document.createElement('span'));
+    app.id = 'themed-app'; app.style.color = '#102d72';
+    const icon = app.appendChild(document.createElement('span')); icon.id = 'icon';
+  });
+  await importExample(themedCode);
+  const paintedColor = () => page.locator('#icon svg').evaluate(svg => getComputedStyle(svg).color);
+  assert.equal(await paintedColor(), 'rgb(16, 45, 114)', 'Copied SVG must inherit the app color by default');
+  await page.locator('#themed-app').evaluate(app => { app.style.color = '#f1dd74'; });
+  assert.equal(await paintedColor(), 'rgb(241, 221, 116)', 'Changing the app theme must recolor the same symbol');
+  await page.locator('#themed-app').evaluate(app => app.remove());
   await change('color', '#c93554');
   assert.equal(await page.locator('#animation').inputValue(), '', 'Editing optics must not turn a static export into motion');
   await runSnippet(await copiedCode());

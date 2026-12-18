@@ -106,7 +106,8 @@ function serializedOptions(value: RenderIconOptions) {
 function code() {
   const path = familyId ? `states/${familyId}` : `symbols/${selectedId}`;
   const animation = select('animation').value;
-  const target = `const element = document.querySelector('#icon');\nelement.style.color = '${input('color').value}';\n`;
+  const target = `const element = document.querySelector('#icon');\n` +
+    (colorChanged ? `element.style.color = '${input('color').value}';\n` : '');
   if (animation) return `import icon from '@labpics/icons/${path}';\nimport { createSymbolMotion } from '@labpics/icons/motion';\nimport * as motion from '@labpics/motion';\n\n${target}const view = createSymbolMotion(motion).mount(element, icon, ${serializedOptions(animation === 'transition' && transitionFrom ? transitionFrom : options)});\n` +
     (animation === 'transition' ? `view.set(${serializedOptions(options)}, { duration: ${transitionDuration} });` : `view.effect('${animation}');`) + '\n// При удалении элемента: view.dispose();';
   return `import icon from '@labpics/icons/${path}';\nimport { renderIcon } from '@labpics/icons/render';\n\n${target}element.innerHTML = renderIcon(icon, ${serializedOptions(options)});`;
