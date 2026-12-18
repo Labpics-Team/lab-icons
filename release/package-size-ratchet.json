@@ -629,8 +629,8 @@
    ]
   },
   "dist/ir/compiler.d.ts": {
-   "baselineBytes": 5187,
-   "baselineGzipBytes": 1841,
+   "baselineBytes": 5063,
+   "baselineGzipBytes": 1801,
    "maxBytes": 10290,
    "maxGzipBytes": 2736,
    "allowedModules": [],
@@ -639,8 +639,8 @@
    ]
   },
   "dist/ir/compiler.js": {
-   "baselineBytes": 124600,
-   "baselineGzipBytes": 37976,
+   "baselineBytes": 124514,
+   "baselineGzipBytes": 37935,
    "maxBytes": 124600,
    "maxGzipBytes": 37976,
    "allowedModules": [
