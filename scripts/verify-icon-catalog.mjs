@@ -187,6 +187,7 @@ try {
   await page.locator('#theme').click();
   await page.screenshot({ path: join(output, 'dark.png') });
   await page.locator('#theme').click();
+  await page.locator('#animation').selectOption('');
   const optics = await page.evaluate(() => {
     const grid = document.querySelector('#grid');
     const observer = new MutationObserver(() => {});
@@ -206,7 +207,7 @@ try {
   });
   assert.deepEqual(optics, { weights: ['500', '400'], navigations: 0, selectionChanges: 0 });
   await change('color', '#c93554');
-  await page.locator('#animation').selectOption('');
+  assert.equal(await page.locator('#animation').inputValue(), '', 'Editing optics must not turn a static export into motion');
   await runSnippet(await copiedCode());
   assert.equal(await page.locator('#icon svg').getAttribute('width'), '24');
   assert(await page.locator('#icon svg path').count() > 0);
@@ -220,6 +221,17 @@ try {
   const archiveFiles = unzipSync(staticArchive.bytes);
   const animationId = JSON.parse(Buffer.from(archiveFiles['manifest.json'])).animations[0].id;
   assert.deepEqual(JSON.parse(Buffer.from(archiveFiles[`a/${animationId}.json`])), staticLottie);
+  await page.locator('#animation').selectOption('transition');
+  await change('weight', '560');
+  const transition = JSON.parse((await download('lottie')).bytes);
+  assert.equal(transition.meta.labIcons.gesture, null, 'The chosen transition must not become a gesture');
+  const transitionLayers = [...transition.layers, ...transition.assets.flatMap(asset => asset.layers)];
+  assert(transition.op > transition.ip + 1 && transitionLayers.some(layer => layer.shapes?.some(shape => shape.ty === 'sh' && shape.ks.a === 1)),
+    'Choosing a transition must export the changing optical geometry');
+  await page.reload(); await ready();
+  const reopened = JSON.parse((await download('lottie')).bytes);
+  assert.equal(reopened.op - reopened.ip, 1, 'Reopening without a transition to replay must export one frame');
+  await change('color', '#c93554');
   await page.locator('#animation').selectOption('advance');
   await runSnippet((await copiedCode()) + '\nwindow.__copiedView = view;');
   await page.evaluate(() => { window.__copiedView.dispose(); document.querySelector('#icon').remove(); });
@@ -278,6 +290,7 @@ try {
   await page.locator('[data-id="volume-high"]').click(); await ready();
   const volumeHigh = await geometry();
   await page.locator('[data-state="mute"]').click();
+  await page.locator('#animation').selectOption('transition');
   await page.locator('#reduce-motion').check();
   await page.locator('#reverse').click();
   assert.equal(await page.locator('#progress').inputValue(), '0');
@@ -326,6 +339,6 @@ try {
     }
   }
   assert.deepEqual(errors, []); assert.deepEqual(failed, []);
-  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
+  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'optics preserve the chosen export mode', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
   console.log('Catalog: 330 symbols, rendered Geist, working copy, playback, SVG/Lottie/dotLottie downloads, mobile focus and async close');
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

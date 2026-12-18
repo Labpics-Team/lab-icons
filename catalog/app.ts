@@ -49,20 +49,21 @@ function currentEffects() {
   const selected = options.state && symbol?.semantics?.states?.[options.state];
   return (selected && selected.semantics || symbol?.semantics)?.variants[variant].effects ?? {};
 }
-function updateAnimationChoices(preferred = select('animation').value) {
+function updateAnimationChoices() {
   const animation = select('animation');
+  const chosen = animation.value;
   const choices = [new Option('Без движения', ''), ...Object.keys(currentEffects()).map(id => new Option(label(id), id))];
   if (previous) choices.push(new Option('Переход', 'transition'));
   animation.replaceChildren(...choices);
-  animation.value = choices.some(option => option.value === preferred) ? preferred : choices[1]?.value ?? '';
+  animation.value = choices.some(option => option.value === chosen) ? chosen : '';
   const disabled = !animation.value;
   for (const id of ['play', 'reverse', 'progress']) ($<HTMLButtonElement>(id)).disabled = disabled;
 }
-function apply(next: RenderIconOptions, animate = true) {
+function apply(next: RenderIconOptions) {
   if (!mounted) return;
   clearClip(); previous = { ...options }; options = { ...next };
-  mounted.set(options, { duration: animate ? 180 : 0, reducedMotion: input('reduce-motion').checked });
-  updateAnimationChoices(animate ? 'transition' : '');
+  mounted.set(options, { duration: 180, reducedMotion: input('reduce-motion').checked });
+  updateAnimationChoices();
   updateDetail();
 }
 function renderGrid() {
