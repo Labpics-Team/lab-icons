@@ -89,7 +89,7 @@ it('an incoming receipt cannot overwrite the trusted Outline/Filled style', () =
   expect(() => loadAuthorBaseline(input.root)).not.toThrow();
 });
 
-it('does not reuse optical bindings for a redrawn path or a different path order', () => {
+it('does not reuse optical bindings when path data, order or fill rule changes', () => {
   const input = fixture();
   input.source.symbols.accessibility.opticalMaster = 'symbols/optics/accessibility.json';
   const original = JSON.stringify(input.source);
@@ -107,6 +107,11 @@ it('does not reuse optical bindings for a redrawn path or a different path order
   expect(reversed).toHaveLength(2);
   writeCapture(input.captureRoot, incoming, svg.replace(/<path\b[^>]*\/>/g, () => reversed.shift()));
   expect(incoming.normalizedSource.pathFingerprintSha256).not.toBe(master.normalizedSource.pathFingerprintSha256);
+  assertUnchanged();
+
+  const repainted = svg.replace('fill-rule="evenodd"', 'fill-rule="nonzero"');
+  expect(repainted).not.toBe(svg);
+  writeCapture(input.captureRoot, incoming, repainted);
   assertUnchanged();
 });
 
@@ -127,7 +132,12 @@ it('A re-export keeps the original optical artwork, gesture and state transition
     receipt.master = `masters/figma/${manifest.source.version}/${variant === 'outline' ? 'Outline' : 'Filled'}/${id}.svg`;
     if (variant === 'outline' && ['cloud-download', 'eye'].includes(id)) {
       const original = before.icons[id][variant];
-      const reexport = bytes.toString().replace('<svg width="24" height="24"', '<svg height="24" width="24"');
+      let reexport = bytes.toString().replace('<svg width="24" height="24"', '<svg height="24" width="24"');
+      if (id === 'eye') {
+        reexport = reexport.replace(/^(<svg[^>]*>)([\s\S]*)(<\/svg>\s*)$/, '$1<g id="visibility-menu">$2</g>$3');
+        expect(reexport).toContain('<g id="visibility-menu">');
+        receipt.nodeSha256 = sha(reexport);
+      }
       writeCapture(captureRoot, receipt, reexport);
       expect(receipt.sha256).not.toBe(original.sha256);
       expect(receipt.normalizedSource.sha256).not.toBe(original.normalizedSource.sha256);
