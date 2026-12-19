@@ -87,17 +87,31 @@ async function run() {
     zip.dispose(); json.dispose();
   }
   // An ordinary player fits the archive to the app's slot, not to logicalViewBox.
-  for (const variant of ['outline', 'filled']) {
+  const fade = { partId: 'signal', property: 'opacity', stops: [[0, 1], [.5, .8], [1, 0]] };
+  const dismiss = compileDesignSymbol({ icon: beacon.id, master: at => beaconMaster(at, .55), gestures: {
+    fade: { duration: 320, tracks: [fade] },
+    dismiss: { duration: 320, tracks: [fade, { partId: 'signal', property: 'x', stops: [[0, 0], [.5, .9], [1, 1.3]] }] },
+  } });
+  for (const variant of ['outline', 'filled']) for (const [symbol, reference, gesture, slot] of [
+    [reload, {}, 'cycle', 160],
+    [dismiss, { gesture: 'fade', reducedMotion: true }, 'dismiss', 16],
+  ]) {
     const optics = { variant, size: 16, weight: 500, opsz: 'auto' };
-    const still = exportLottie(reload, optics);
-    const reduced = exportLottie(reload, { ...optics, gesture: 'cycle', reducedMotion: true });
-    assert(still.ok && reduced.ok, 'Reload must export both static and reduced poses');
+    const still = exportLottie(symbol, { ...optics, ...reference });
+    const reduced = exportLottie(symbol, { ...optics, gesture, reducedMotion: true });
+    assert(still.ok && reduced.ok, symbol.id + ' must export both reference and reduced poses');
     const packed = packDotLottie(reduced.animation);
-    const expected = await mount(JSON.stringify(still.animation), 160, 160);
-    const actual = await mount(packed.buffer, 160, 160);
+    const expected = await mount(JSON.stringify(still.animation), slot, slot);
+    const actual = await mount(packed.buffer, slot, slot);
     const { maximum, ink } = comparePixels(readPixels(actual.canvas), readPixels(expected.canvas));
-    assert(ink > 0 && maximum === 0, 'Frozen Reload must keep the size and position of the visible ' + variant + ' pose');
-    receipts.push({ symbol: reload.id, variant, motion: 'reduced-motion', progress: 1, maximum, ink, archiveBytes: packed.length });
+    assert(ink > 0 && maximum === 0, 'Frozen ' + gesture + ' must keep the size and position of the visible ' + variant + ' pose');
+    if (symbol === dismiss) {
+      const visible = exportLottie(symbol, { ...optics, gesture, to: .5, reducedMotion: true });
+      const full = exportLottie(symbol, { ...optics, gesture });
+      assert(visible.ok && full.ok && visible.animation.w > reduced.animation.w && full.animation.w > reduced.animation.w,
+        'Visible and animated signals still need space to leave the authoring canvas');
+    }
+    receipts.push({ symbol: symbol.id, variant, motion: 'reduced-motion', progress: 1, maximum, ink, archiveBytes: packed.length });
     actual.dispose(); expected.dispose();
   }
   window.result = receipts;
@@ -114,7 +128,7 @@ try {
   await page.setContent(`<!doctype html><html><body><script type="module">${bundle.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script></body></html>`);
   await page.waitForFunction(() => window.result || window.failure, undefined, { timeout: 60000 });
   const result = await page.evaluate(() => window.result ?? { error: window.failure });
-  assert(Array.isArray(result), JSON.stringify(result)); assert.equal(result.length, 86);
+  assert(Array.isArray(result), JSON.stringify(result)); assert.equal(result.length, 88);
   writeFileSync(join(output, 'receipt.json'), JSON.stringify(result, null, 2) + '\n');
   const summary = { player: '@lottiefiles/dotlottie-web@0.83.2', browser: browser.version(), comparisons: result.length, maxDelta: Math.max(...result.map(item => item.maximum)) };
   writeFileSync(join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
