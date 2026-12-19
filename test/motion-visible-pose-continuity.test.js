@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mountSymbol } from '../src/motion/symbol-state.ts';
 import volume from '../dist/symbols/volume-high.js';
 import checkmark from '../dist/symbols/checkmark.js';
@@ -16,8 +16,11 @@ class Element {
   prepend(child) { this.children.unshift(child); child.parent = this; }
   remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
 }
-function scene(symbol, options) {
+function documentForScene() {
   const document = { createElementNS: (_, tag) => new Element(tag, document) };
+  return document;
+}
+function scene(symbol, options, mount = mountSymbol, document = documentForScene()) {
   const root = new Element('div', document);
   // Only the clock is controlled. Every paint and phase write uses the production mounted renderer.
   const runtime = { value(initial) {
@@ -38,7 +41,7 @@ function scene(symbol, options) {
       },
     };
   } };
-  return mountSymbol(runtime, root, symbol, options);
+  return mount(runtime, root, symbol, options);
 }
 const descendants = node => [node, ...node.children.flatMap(descendants)];
 const paths = icon => icon.element.children.filter(element => element.tagName === 'path');
@@ -46,6 +49,23 @@ const opacity = (icon, part) => Number(paths(icon).find(path => path.getAttribut
 const drawOffset = icon => Number(icon.element.children[0].children[0].children[0].getAttribute('stroke-dashoffset'));
 
 describe('Icon motion preserves the visible pose on interruption', () => {
+  it('resolves each cutout inside its own SVG when the hosts load independently', async () => {
+    vi.resetModules();
+    const first = (await import('../src/motion/symbol-state.ts')).mountSymbol;
+    vi.resetModules();
+    const second = (await import('../src/motion/symbol-state.ts')).mountSymbol;
+    const document = documentForScene();
+    const icons = [first, second].map((mount, index) =>
+      scene(checkmarkCircle, { variant: 'filled', opsz: index ? 48 : 16 }, mount, document));
+    const tree = icons.flatMap(icon => descendants(icon.element));
+    for (const icon of icons) {
+      const own = descendants(icon.element);
+      const ref = own.find(node => node.tagName === 'rect').getAttribute('mask');
+      expect(own).toContain(tree.find(node => `url(#${node.id})` === ref));
+    }
+    for (const icon of icons) icon.dispose();
+  });
+
   it('continues optical geometry from its visible coordinates when interrupted', async () => {
     for (const variant of ['outline', 'filled']) {
       const icon = scene(time, { variant, weight: 300, opsz: 48 });

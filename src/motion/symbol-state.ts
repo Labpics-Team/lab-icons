@@ -24,17 +24,19 @@ export interface MountedIcon {
   dispose(): void;
 }
 type Layer = { paint: SVGRectElement; mask: SVGMaskElement; parts: Set<Paint>; alpha: number };
-type Paint = { element: SVGPathElement; geometry: PreparedSymbolPart; part: SymbolPart; anchor: readonly [number, number]; offsetX: number; alpha: number; opacity: number; x: number; y: number; rotate: number; draw: number; layer?: Layer; guide?: SVGPathElement; mask?: SVGMaskElement };
+type Paint = { element: SVGPathElement; geometry: PreparedSymbolPart; part: SymbolPart; alpha: number; opacity: number; x: number; y: number; rotate: number; draw: number; layer?: Layer; guide?: SVGPathElement; mask?: SVGMaskElement };
 const ns = 'http://www.w3.org/2000/svg';
-let nextMask = 0;
+// Independently bundled clients can mount masks in the same document.
+let maskNamespace: string | undefined, nextMask = 0;
 
 function coverageFrame(element: SVGElement) {
   element.setAttribute('x', '-24'); element.setAttribute('y', '-24');
   element.setAttribute('width', '72'); element.setAttribute('height', '72');
 }
 
-function coverageMask(document: Document, kind: 'draw' | 'subtract') {
-  const mask = document.createElementNS(ns, 'mask'); mask.id = `lab-icon-${kind}-${++nextMask}`;
+function coverageMask(document: Document) {
+  maskNamespace ??= crypto.getRandomValues(new Uint32Array(2)).join('-');
+  const mask = document.createElementNS(ns, 'mask'); mask.id = `lab-icon-${maskNamespace}-${++nextMask}`;
   mask.setAttribute('maskUnits', 'userSpaceOnUse'); coverageFrame(mask);
   return mask;
 }
@@ -100,7 +102,8 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
     const { layer } = paint;
     const coverage = layer ? symbolCoverageAlpha(paint.alpha, layer.alpha) : paint.alpha;
     paint.element.setAttribute('opacity', String(coverage * paint.opacity));
-    paint.element.setAttribute('transform', `translate(${paint.x + paint.offsetX} ${paint.y}) rotate(${paint.rotate} ${paint.anchor.join(' ')})`);
+    const { anchor, offsetX } = paint.geometry;
+    paint.element.setAttribute('transform', `translate(${paint.x + offsetX} ${paint.y}) rotate(${paint.rotate} ${anchor.join(' ')})`);
     if (paint.guide) {
       // Exactly empty/full endpoints avoid round-cap residue and clipping at any weight.
       paint.element.setAttribute('mask', paint.draw >= 1 ? '' : `url(#${paint.mask!.id})`);
@@ -112,9 +115,9 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
     const part = geometry.part;
     const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); path.setAttribute('fill-rule', fillRule);
     path.setAttribute('data-part', part.id);
-    const paint: Paint = { element: path, geometry, part, anchor: part.anchor, offsetX: 0, alpha: 0, opacity: 1, x: 0, y: 0, rotate: 0, draw: 1 };
+    const paint: Paint = { element: path, geometry, part, alpha: 0, opacity: 1, x: 0, y: 0, rotate: 0, draw: 1 };
     if (part.draw) {
-      const mask = coverageMask(document, 'draw');
+      const mask = coverageMask(document);
       const guide = document.createElementNS(ns, 'path');
       guide.setAttribute('d', opticalPathData(part.draw.path, part.draw.path.coordinates)); guide.setAttribute('fill', 'none'); guide.setAttribute('stroke', 'white');
       guide.setAttribute('stroke-width', String(part.draw.width)); guide.setAttribute('stroke-linecap', 'round');
@@ -124,7 +127,7 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
     if (part.layer) {
       let layer = layers.get(part.layer);
       if (!layer) {
-        const mask = coverageMask(document, 'subtract');
+        const mask = coverageMask(document);
         const fill = document.createElementNS(ns, 'rect'); coverageFrame(fill);
         fill.setAttribute('mask', `url(#${mask.id})`);
         definitions.append(mask); element.append(fill); layer = { paint: fill, mask, parts: new Set(), alpha: 0 }; layers.set(part.layer, layer);
@@ -158,8 +161,6 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
         if (geometry) geometryTransitions.set(paint, geometry);
         paint.part = part; paint.geometry = prepared; paint.element.setAttribute('data-part', part.id);
       }
-      paint.anchor = prepared.anchor;
-      paint.offsetX = prepared.offsetX;
       if (strokeWidth !== undefined) {
         paint.element.setAttribute('fill', 'none');
         paint.element.setAttribute('stroke', part.layer ? part.negative ? 'black' : 'white' : 'currentColor');
@@ -177,7 +178,6 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
       for (const [paint, geometry] of geometryTransitions) {
         const value = geometry.sample(progress); paint.geometry = value;
         paint.element.setAttribute('d', opticalPathData(value, value.coordinates, value.contours));
-        paint.anchor = value.anchor; paint.offsetX = value.offsetX;
         if (value.strokeWidth !== undefined) paint.element.setAttribute('stroke-width', String(value.strokeWidth));
       }
       // A shared shell stays opaque while old/new contents fade within its coverage.
