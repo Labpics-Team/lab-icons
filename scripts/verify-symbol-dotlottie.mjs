@@ -110,8 +110,18 @@ async function run() {
       const full = exportLottie(symbol, { ...optics, gesture });
       assert(visible.ok && full.ok && visible.animation.w > reduced.animation.w && full.animation.w > reduced.animation.w,
         'Visible and animated signals still need space to leave the authoring canvas');
+      for (const [result, progress] of [[visible, 0], [full, .5]]) {
+        const { animation } = result, width = animation.w * 4;
+        const view = await mount(packDotLottie(animation).buffer, width, animation.h * 4);
+        view.player.setFrame(animation.meta.labIcons.terminalFrame * progress);
+        const firstOutside = (24 + animation.meta.labIcons.offset[0]) * 4;
+        const outsideInk = readPixels(view.canvas).some((alpha, index) =>
+          index % 4 === 3 && (index - 3) / 4 % width >= firstOutside && alpha > 24);
+        view.dispose();
+        assert(outsideInk, 'The signal outside the authoring canvas must remain visible');
+      }
     }
-    receipts.push({ symbol: symbol.id, variant, motion: 'reduced-motion', progress: 1, maximum, ink, archiveBytes: packed.length });
+    receipts.push({ symbol: symbol.id, variant, motion: 'reduced-motion', gesture, progress: 1, maximum, ink, archiveBytes: packed.length });
     actual.dispose(); expected.dispose();
   }
   window.result = receipts;
