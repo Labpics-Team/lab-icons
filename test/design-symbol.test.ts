@@ -111,8 +111,9 @@ it('exports the same named states that web consumers see', () => {
 it('keeps negative paint isolated, and distinct client drawings of the same symbol do not collide', () => {
   const icon = 'client-ring';
   const first = compileDesignSymbol({ icon, master: () => ring() });
-  const second = compileDesignSymbol({ icon, master: () => ring(0.25) });
-  const a = renderIcon(first, { size: 32 }), b = renderIcon(second, { size: 32 });
+  const second = compileDesignSymbol({ icon, master: ({ opsz }) => ring(opsz === 16 ? 0.25 : undefined) });
+  expect(renderIcon(first)).toBe(renderIcon(second));
+  const a = renderIcon(first, { size: 16 }), b = renderIcon(second, { size: 16 });
   const mask = (svg: string) => {
     const id = svg.match(/<mask id="([^"]+)"/)![1]!;
     expect(svg).toContain(`url(#${id})`);
