@@ -156,6 +156,23 @@ it('does not silently invent motion for disjoint parts or hide a missing axis su
   expect(renderIcon(symbol)).toBe(compileDesignSpec(line({ variant: 'outline', weight: 400, opsz: 20 }), { icon: 'pair', size: 20 }).svg);
 });
 
+it('keeps the original sharp rectangle while sharing its corners with optical supports', () => {
+  const icon = 'compact-tile';
+  const tile = ({ opsz }: Position): DesignSpec => {
+    const source = ring();
+    return { ...source, parts: [{ ...source.parts[0]!, geometry: { kind: 'rect', center: 'center',
+      width: .56, height: .32, cornerRadius: opsz === 24 ? 0 : .16 } }, source.parts[1]!],
+    composition: { kind: 'compound', fillRule: 'evenodd' }, decorators: [] };
+  };
+  const symbol = compileDesignSymbol({ icon, master: tile });
+  const master = compileDesignSpec(tile({ variant: 'filled', weight: 400, opsz: 24 }), { icon, variant: 'filled' });
+  expect(master.parts[0]!.d).toBe('M0.22 0.34H0.78V0.66H0.22Z');
+  expect(renderIcon(symbol, { variant: 'filled' })).toBe(master.svg);
+  expect(exportLottie(symbol, { variant: 'filled', transition: { from: { opsz: 24 }, to: { opsz: 48 } } }).ok).toBe(true);
+  expect(() => compileDesignSymbol({ icon, master: at => at.opsz === 48
+    ? { ...tile(at), parts: ring().parts } : tile(at) })).toThrow(/correspondence or paint/);
+});
+
 function opticalBar(
   { weight }: Pick<Position, 'weight'>,
   linecap: 'round' | 'butt' = 'butt',

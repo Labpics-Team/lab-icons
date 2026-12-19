@@ -295,14 +295,19 @@ export function straightPathDirection(segments) {
  * correspondence across the optical supports, including sweeps crossing 90°.
  * The authored SVG itself retains its exact arcs.
  */
-export function cubicPathData(d, scale) {
+export function cubicPathData(d, scale, sharpCorners = false) {
+  const arcSegments = 4;
   let x = 0, y = 0, sx = 0, sy = 0, path = '';
   const edge = (command, ...values) => { path += command + values.map(value => value * scale).join(' '); };
+  const line = (x, y) => {
+    edge('L', x, y);
+    if (sharpCorners) for (let i = 0; i < arcSegments; i++) edge('C', x, y, x, y, x, y);
+  };
   for (const seg of parsePathData(d)) {
     if (seg.cmd === 'M') {
       edge('M', sx = seg.x, sy = seg.y);
     } else if (seg.cmd === 'L') {
-      edge('L', seg.x, seg.y);
+      line(seg.x, seg.y);
     } else if (seg.cmd === 'C') {
       edge('C', seg.x1, seg.y1, seg.x2, seg.y2, seg.x, seg.y);
     } else if (seg.cmd === 'Q') {
@@ -313,19 +318,20 @@ export function cubicPathData(d, scale) {
       const c = arcCenter(x, y, seg);
       if (!c || !Number.isFinite(c.dTheta) || c.dTheta === 0) throw new RangeError('Optical arc is degenerate');
       const cos = Math.cos(c.phi), sin = Math.sin(c.phi);
-      const step = c.dTheta / 4, tangent = 4 / 3 * Math.tan(step / 4);
+      const step = c.dTheta / arcSegments, tangent = 4 / 3 * Math.tan(step / 4);
       const derivative = t => [-c.rx * Math.sin(t) * cos - c.ry * Math.cos(t) * sin,
         -c.rx * Math.sin(t) * sin + c.ry * Math.cos(t) * cos];
       let p = [x, y];
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < arcSegments; i++) {
         const a = c.theta1 + step * i, b = a + step;
         const u = derivative(a), v = derivative(b);
-        const q = i === 3 ? [seg.x, seg.y] : arcPoint(c, b);
+        const q = i === arcSegments - 1 ? [seg.x, seg.y] : arcPoint(c, b);
         edge('C', p[0] + tangent * u[0], p[1] + tangent * u[1],
           q[0] - tangent * v[0], q[1] - tangent * v[1], q[0], q[1]);
         p = q;
       }
     } else {
+      if (sharpCorners) line(sx, sy);
       edge('Z'); x = sx; y = sy; continue;
     }
     x = seg.x; y = seg.y;

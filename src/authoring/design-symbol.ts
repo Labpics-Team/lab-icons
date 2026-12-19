@@ -54,10 +54,7 @@ function masterAt(options: DesignSymbolOptions, variant: IconVariant, weight: nu
       ink.set(part.id, { box: pathBBox(d) as InkBounds, half: (strokeWidth ?? 0) / 2, direction });
       return { d, fillRule: part.fillRule ?? undefined, strokeWidth, strokeLinecap: part.paint.kind === 'stroke' ? part.paint.linecap : undefined };
     });
-    const paths = glyph.composition.kind === 'compound'
-      ? [{ d: individual.map(part => part.d).join(''), fillRule: glyph.composition.fillRule }]
-      : individual;
-    return { weight, opsz, glyph, paths, ink };
+    return { weight, opsz, glyph, paths: individual, ink };
   } catch (error) {
     if (error instanceof DesignSpecError) throw new DesignSpecError(error.code, `${at}.${error.at}`, error.message);
     throw new DesignSpecError('INVALID_VALUE', at, error instanceof Error ? error.message : String(error));
@@ -152,8 +149,16 @@ function compileVariant(options: DesignSymbolOptions, axes: OpticalAxes, variant
   for (const master of grid) check(shapeKey(master.glyph) === structure, `${variant} ${master.weight}/${master.opsz}`,
     'части, порядок, композиция и правила просветов не меняются между опорами');
   checkInk(grid, variant);
+  // Only a rectangle with round supports needs trailing corner segments at zero radius.
+  const rounded = source.glyph.parts.map((_, i) => grid.some(item => item.glyph.parts[i]!.topologySignature === 'MLALALALAZ'));
+  const masters = grid.map(({ weight, opsz, glyph, paths }) => {
+    const parts = paths.map((path, i) => rounded[i] && glyph.parts[i]!.topologySignature === 'MLLLZ'
+      ? { ...path, d: cubicPathData(glyph.parts[i]!.d, span, true) as string } : path);
+    return { weight, opsz, paths: composition.kind === 'compound'
+      ? [{ d: parts.map(part => part.d).join(''), fillRule: composition.fillRule }] : parts };
+  });
   let paths: readonly OpticalPath[];
-  try { paths = compileOpticalGrid({ axes, source: source.paths, masters: grid }).paths; }
+  try { paths = compileOpticalGrid({ axes, source: masters[4]!.paths, masters }).paths; }
   catch (error) { throw new DesignSpecError('INVALID_VALUE', variant, error instanceof Error ? error.message : String(error)); }
   // Cutouts define the shared coverage. Within one polarity there is no paint order.
   const identity = (geometry: unknown) => sha256Hex(JSON.stringify([options.icon, variant, axes, geometry]));

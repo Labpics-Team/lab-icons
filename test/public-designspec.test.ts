@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   compileDesignSpec,
+  compileDesignSymbol,
   DesignSpecError,
   lowerDesignSpec,
   renderGlyphSvg,
@@ -9,6 +10,7 @@ import {
   type DesignSpecErrorCode,
 } from '../src/authoring/index.js';
 import type { GlyphIR } from '../src/ir/compiler.js';
+import { renderIcon } from '../src/render/index.js';
 
 function beacon(): DesignSpec {
   return {
@@ -155,14 +157,13 @@ describe('публичный DesignSpec → GlyphIR → SVG', () => {
     expect(glyph.svg).toContain(`d="${glyph.parts[0]?.d}${glyph.parts[1]?.d}"`);
   });
 
-  it('mask-subtract рисует только base и изолирует ресурсы двух consumer instances', () => {
+  it('mask-subtract красит покрытие один раз и изолирует ресурсы двух экземпляров', () => {
     const glyph = compileDesignSpec(ring('mask-subtract'), { icon: 'focus-cutout' });
     expect(glyph.svg).toContain('maskUnits="userSpaceOnUse" x="0" y="0" width="1" height="1" mask-type="luminance"');
     expect(glyph.svg).toContain('data-part="body" data-role="body" fill="#fff"');
     expect(glyph.svg).toContain('data-part="hole" data-role="decorator" fill="#000"');
     const visible = glyph.svg.split('</defs>')[1];
-    expect(visible).toContain('data-part="body"');
-    expect(visible).not.toContain('data-part="hole"');
+    expect(visible).toMatch(/^<rect [^>]*mask="url\(#lab-icons-design-[a-f0-9]{64}\)"\/><\/svg>$/);
     const first = renderGlyphSvg(glyph, { instanceId: 'first' });
     const second = renderGlyphSvg(glyph, { instanceId: 'second' });
     const firstId = /<mask id="([^"]+)"/.exec(first)?.[1];
@@ -172,6 +173,29 @@ describe('публичный DesignSpec → GlyphIR → SVG', () => {
     expect(firstId).not.toBe(secondId);
     expect(first).toContain(`mask="url(#${firstId})"`);
     expect(glyph.designSpec.decorators[0]?.kind).toBe('knockout');
+  });
+
+  it('keeps partially overlapping neutral paint independent unless the author selects coverage', () => {
+    const source = ring('mask-subtract');
+    const master: DesignSpec = { ...source,
+      anchors: [...source.anchors, { id: 'side', kind: 'polar', from: 'center', angle: 0, distance: 0.34 }],
+      parts: [...source.parts, { id: 'side', role: 'body', geometry: { kind: 'circle', center: 'side', radius: 0.15 }, paint: { kind: 'fill' } }],
+      composition: { kind: 'mask-subtract', basePartIds: ['body', 'side'], subtractPartIds: ['hole'] },
+    };
+    const icon = 'overlapping-paint', options = { variant: 'filled', size: 24 } as const;
+    const render = (spec: DesignSpec) => renderIcon(compileDesignSymbol({ icon, master: () => spec }), options);
+    expect(render(master)).toContain('<mask ');
+    const layers = render({ ...master, composition: { kind: 'layers' }, decorators: [] });
+    expect(layers).not.toContain('<mask ');
+    expect([...layers.matchAll(/<path data-part="([^"]+)"[^>]* fill="currentColor"/g)].map(([, id]) => id)).toEqual(['body', 'hole', 'side']);
+    for (const fillRule of ['evenodd', 'nonzero'] as const) {
+      const compound = render({ ...master, composition: { kind: 'compound', fillRule }, decorators: [] });
+      expect(compound.match(/<path /g)).toHaveLength(1);
+      expect(compound).toContain(`fill-rule="${fillRule}"`);
+      expect(compound).not.toContain('<mask ');
+    }
+    const parts = master.parts.map(part => part.id === 'side' ? { ...part, paint: { ...part.paint, opacity: 0.5 } } : part);
+    expectRefusal(() => compileDesignSpec({ ...master, parts }, { icon, ...options }), 'UNKNOWN_FIELD', 'parts[2].paint');
   });
 
   it('16/24/48 меняют только intrinsic size: canonical contours, paint и digest остаются теми же', () => {
