@@ -134,6 +134,8 @@ function canvasBounds(timeline: Timeline) {
   let minX = 0, minY = 0, maxX = 24, maxY = 24;
   const stops = timeline.duration ? timeline.stops : [1];
   for (const [index, { start, prepared }] of timeline.bindings.entries()) {
+    // A cutout can remove ink from the matte, never extend the positive paint.
+    if (prepared.part.negative) continue;
     const poses = stops.map(progress => timeline.sample(progress)[index]!);
     const first = poses[0]!;
     if (!timeline.duration && (!first.alpha || !first.opacity)) continue;

@@ -124,6 +124,33 @@ async function run() {
     receipts.push({ symbol: symbol.id, variant, motion: 'reduced-motion', gesture, progress: 1, maximum, ink, archiveBytes: packed.length });
     actual.dispose(); expected.dispose();
   }
+  const shutter = compileDesignSymbol({ icon: beacon.id, master: at => beaconMaster(at, .55), gestures: {
+    shutter: { duration: 320, variants: ['filled'], tracks: [
+      { partId: 'window', property: 'x', stops: [[0, 0], [.5, .65], [1, 0]] },
+    ] },
+  } });
+  for (const [size, weight] of [[16, 500], [48, 360]]) {
+    const optics = { variant: 'filled', size, weight };
+    const still = exportLottie(shutter, optics), full = exportLottie(shutter, { ...optics, gesture: 'shutter' });
+    const reduced = exportLottie(shutter, { ...optics, gesture: 'shutter', to: .5, reducedMotion: true });
+    assert(still.ok && full.ok && reduced.ok, 'Moving window must export both live and reduced poses');
+    const open = await mount(JSON.stringify(still.animation), size, size);
+    const play = await mount(packDotLottie(full.animation).buffer, size, size);
+    const frozen = await mount(packDotLottie(reduced.animation).buffer, size, size);
+    const rest = readPixels(open.canvas), center = 4 * (size * (size / 2) + size / 2) + 3;
+    const edge = 4 * (size * (size / 2) + Math.floor(size * .29)) + 3;
+    const { terminalFrame } = full.animation.meta.labIcons;
+    assert(comparePixels(rest, readPixels(play.canvas)).maximum === 0,
+      'Moving a cutout must not shrink the open sign in a ' + size + 'px slot (canvas ' + full.animation.w + ' vs ' + still.animation.w + ')');
+    play.player.setFrame(terminalFrame / 2);
+    const closed = readPixels(play.canvas), { maximum, ink } = comparePixels(closed, readPixels(frozen.canvas));
+    assert(rest[center] === 0 && closed[center] > 0 && closed[edge] === rest[edge] && rest[edge] > 0 && maximum === 0,
+      'The window closes without moving the frame, including in the reduced snapshot');
+    play.player.setFrame(terminalFrame);
+    assert(comparePixels(rest, readPixels(play.canvas)).maximum === 0, 'Reopening restores the same visible window');
+    receipts.push({ symbol: shutter.id, variant: 'filled', motion: 'shutter', size, maximum, ink });
+    open.dispose(); play.dispose(); frozen.dispose();
+  }
   window.result = receipts;
 }
 run().catch(error => { window.failure = error?.stack ?? JSON.stringify(error); });
@@ -138,7 +165,7 @@ try {
   await page.setContent(`<!doctype html><html><body><script type="module">${bundle.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script></body></html>`);
   await page.waitForFunction(() => window.result || window.failure, undefined, { timeout: 60000 });
   const result = await page.evaluate(() => window.result ?? { error: window.failure });
-  assert(Array.isArray(result), JSON.stringify(result)); assert.equal(result.length, 88);
+  assert(Array.isArray(result), JSON.stringify(result)); assert.equal(result.length, 90);
   writeFileSync(join(output, 'receipt.json'), JSON.stringify(result, null, 2) + '\n');
   const summary = { player: '@lottiefiles/dotlottie-web@0.83.2', browser: browser.version(), comparisons: result.length, maxDelta: Math.max(...result.map(item => item.maximum)) };
   writeFileSync(join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
