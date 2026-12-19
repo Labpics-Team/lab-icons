@@ -3,7 +3,7 @@
  * Consumer-size ratchet: держит цену пакета в бандле потребителя, а не байты
  * dist-артефактов (это check-package-size). Каждый сценарий — реальный import
  * потребителя, собранный esbuild-ом так, как его соберёт прод-бандлер:
- * tree-shake обязан работать, принятый размер ограничивает рост.
+ * tree-shake обязан работать, рост baseline виден в обе стороны.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
@@ -241,14 +241,14 @@ export async function checkConsumerSize({ root = ROOT } = {}) {
       continue;
     }
     measurements[name] = measured;
-    if (measured.bytes > limits.baselineBytes) {
+    if (measured.bytes !== limits.baselineBytes) {
       errors.push(
-        `${name}: ${measured.bytes} B > accepted baselineBytes ${limits.baselineBytes} B`,
+        `${name}: ${measured.bytes} B != factual baselineBytes ${limits.baselineBytes} B`,
       );
     }
-    if (measured.gzipBytes > limits.baselineGzipBytes) {
+    if (measured.gzipBytes !== limits.baselineGzipBytes) {
       errors.push(
-        `${name}: ${measured.gzipBytes} B gzip > accepted baselineGzipBytes ` +
+        `${name}: ${measured.gzipBytes} B gzip != factual baselineGzipBytes ` +
           `${limits.baselineGzipBytes} B gzip`,
       );
     }

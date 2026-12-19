@@ -11,7 +11,7 @@ import { bundle, createAuthorSourceProjection } from '../scripts/build-ir.mjs';
 import { authorStateLawNames, compileAuthorStateGroups, renderStateGroupModule, stateRuntimeTargets } from '../scripts/lib/author-state-groups.js';
 import { createGlyphCompiler } from '../src/ir/compiler.js';
 import * as assembly from '../src/ir/svg-assembly.js';
-import { authorPathFingerprint, loadAuthorBaseline } from '../scripts/lib/author-baseline.js';
+import { authorMasterVersion, authorPathFingerprint, loadAuthorBaseline } from '../scripts/lib/author-baseline.js';
 import { loadSymbolSource, projectAuthorBaseline } from '../scripts/lib/symbol-source.js';
 import { stateArtifactConsumerSource, statePackageExpectations } from '../scripts/lib/state-artifact-consumer.js';
 import { normalizeFigmaSvg } from '../scripts/lib/figma-import.js';
@@ -20,6 +20,12 @@ const repository = fileURLToPath(new URL('..', import.meta.url));
 const temporary = [];
 const sha = value => createHash('sha256').update(value).digest('hex');
 const write = (root, path, bytes) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), bytes); };
+function writeCapture(root, receipt, svg) {
+  const normalized = normalizeFigmaSvg(svg);
+  receipt.sha256 = sha(svg); receipt.bytes = Buffer.byteLength(svg);
+  receipt.normalizedSource = { ...receipt.normalizedSource, sha256: sha(normalized), pathFingerprintSha256: authorPathFingerprint(normalized) };
+  write(root, receipt.master, svg);
+}
 afterEach(async () => {
   for (const path of temporary.splice(0)) {
     if (dirname(path) !== tmpdir() || !path.includes('lab-icons-sync-')) throw new Error('unexpected cleanup path');
@@ -39,18 +45,18 @@ function fixture({ sameVersion = false } = {}) {
   source.symbols.accessibility.variants.outline.anatomy.parts[0].id = 'authored-body';
   write(root, 'symbols/source.json', JSON.stringify(source));
   const manifest = projectAuthorBaseline(source);
-  manifest.source.version = sameVersion ? source.capture.source.version : '2416636003859748576';
+  manifest.source.version = sameVersion
+    ? authorMasterVersion(source.symbols.accessibility.variants.outline.provenance, source.capture.source)
+    : (BigInt(source.capture.source.version) + 1n).toString();
   for (const variant of ['outline', 'filled']) {
     const old = source.symbols.accessibility.variants[variant].provenance;
     const bytes = readFileSync(join(repository, old.master));
     write(root, old.master, bytes);
     const receipt = manifest.icons.accessibility[variant];
+    delete receipt.version;
     receipt.master = `masters/figma/${manifest.source.version}/${old.style}/accessibility.svg`;
     const svg = variant === 'outline' ? bytes.toString().replace(/\bd="M(-?[\d.]+)/, (_, number) => `d="M${Number(number) + 0.01}`) : bytes.toString();
-    const normalized = normalizeFigmaSvg(svg);
-    receipt.sha256 = sha(svg); receipt.bytes = Buffer.byteLength(svg);
-    receipt.normalizedSource = { ...receipt.normalizedSource, sha256: sha(normalized), pathFingerprintSha256: authorPathFingerprint(normalized) };
-    write(captureRoot, receipt.master, svg);
+    writeCapture(captureRoot, receipt, svg);
   }
   return { root, captureRoot, source, manifest };
 }
@@ -65,7 +71,8 @@ it('writes only a changed master, preserves old capture references and drops sta
   expect(next.symbols.accessibility.variants.filled.provenance.master).toBe(input.source.symbols.accessibility.variants.filled.provenance.master);
   expect(existsSync(join(input.root, input.manifest.icons.accessibility.filled.master))).toBe(false);
   expect(loadAuthorBaseline(input.root).icons.accessibility.outline.author.version).toBe(input.manifest.source.version);
-  expect(loadAuthorBaseline(input.root).icons.accessibility.filled.author.version).toBe(input.source.capture.source.version);
+  expect(loadAuthorBaseline(input.root).icons.accessibility.filled.author.version)
+    .toBe(authorMasterVersion(input.source.symbols.accessibility.variants.filled.provenance, input.source.capture.source));
 });
 it('refuses to replace an immutable master before changing the active source', () => {
   const input = fixture({ sameVersion: true });
@@ -82,17 +89,33 @@ it('an incoming receipt cannot overwrite the trusted Outline/Filled style', () =
   expect(() => loadAuthorBaseline(input.root)).not.toThrow();
 });
 
-it('does not silently reuse optical coordinate bindings after an author master changes', () => {
+it('does not reuse optical bindings when path data, order or fill rule changes', () => {
   const input = fixture();
   input.source.symbols.accessibility.opticalMaster = 'symbols/optics/accessibility.json';
   const original = JSON.stringify(input.source);
   write(input.root, 'symbols/source.json', original);
-  expect(() => syncFigmaSource({ ...input, write: true })).toThrow('requires review of its optical masters');
-  expect(readFileSync(join(input.root, 'symbols/source.json'), 'utf8')).toBe(original);
-  expect(existsSync(join(input.root, input.manifest.icons.accessibility.outline.master))).toBe(false);
+  const incoming = input.manifest.icons.accessibility.outline;
+  const assertUnchanged = () => {
+    expect(() => syncFigmaSource({ ...input, write: true })).toThrow('requires review of its optical masters');
+    expect(readFileSync(join(input.root, 'symbols/source.json'), 'utf8')).toBe(original);
+    expect(existsSync(join(input.root, incoming.master))).toBe(false);
+  };
+  assertUnchanged();
+  const master = input.source.symbols.accessibility.variants.outline.provenance;
+  const svg = readFileSync(join(input.root, master.master), 'utf8');
+  const reversed = (svg.match(/<path\b[^>]*\/>/g) ?? []).reverse();
+  expect(reversed).toHaveLength(2);
+  writeCapture(input.captureRoot, incoming, svg.replace(/<path\b[^>]*\/>/g, () => reversed.shift()));
+  expect(incoming.normalizedSource.pathFingerprintSha256).not.toBe(master.normalizedSource.pathFingerprintSha256);
+  assertUnchanged();
+
+  const repainted = svg.replace('fill-rule="evenodd"', 'fill-rule="nonzero"');
+  expect(repainted).not.toBe(svg);
+  writeCapture(input.captureRoot, incoming, repainted);
+  assertUnchanged();
 });
 
-it('A new Figma version keeps the original artwork and state transitions', async () => {
+it('A re-export keeps the original optical artwork, gesture and state transitions', async () => {
   const temporaryRoot = mkdtempSync(join(tmpdir(), 'lab-icons-sync-')); temporary.push(temporaryRoot);
   const root = createCleanPackSource(repository, join(temporaryRoot, 'repository'));
   const captureRoot = join(temporaryRoot, 'capture');
@@ -107,7 +130,19 @@ it('A new Figma version keeps the original artwork and state transitions', async
     const bytes = readFileSync(join(root, receipt.master));
     delete receipt.version;
     receipt.master = `masters/figma/${manifest.source.version}/${variant === 'outline' ? 'Outline' : 'Filled'}/${id}.svg`;
-    write(captureRoot, receipt.master, bytes);
+    if (variant === 'outline' && ['cloud-download', 'eye'].includes(id)) {
+      const original = before.icons[id][variant];
+      let reexport = bytes.toString().replace('<svg width="24" height="24"', '<svg height="24" width="24"');
+      if (id === 'eye') {
+        reexport = reexport.replace(/^(<svg[^>]*>)([\s\S]*)(<\/svg>\s*)$/, '$1<g id="visibility-menu">$2</g>$3');
+        expect(reexport).toContain('<g id="visibility-menu">');
+        receipt.nodeSha256 = sha(reexport);
+      }
+      writeCapture(captureRoot, receipt, reexport);
+      expect(receipt.sha256).not.toBe(original.sha256);
+      expect(receipt.normalizedSource.sha256).not.toBe(original.normalizedSource.sha256);
+      expect(receipt.normalizedSource.pathFingerprintSha256).toBe(original.normalizedSource.pathFingerprintSha256);
+    } else write(captureRoot, receipt.master, bytes);
   }
   write(captureRoot, 'receipt.json', JSON.stringify(manifest));
   const run = async (file, args, signal = AbortSignal.timeout(30_000)) => {

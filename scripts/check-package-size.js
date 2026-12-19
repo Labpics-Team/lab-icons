@@ -223,14 +223,14 @@ export function checkPackageSize({ root = ROOT } = {}) {
     }
     const measured = measureArtifact(source);
     measurements[file] = measured;
-    if (measured.bytes > limits.baselineBytes) {
+    if (measured.bytes !== limits.baselineBytes) {
       errors.push(
-        `${file}: ${measured.bytes} B > accepted baselineBytes ${limits.baselineBytes} B`,
+        `${file}: ${measured.bytes} B != factual baselineBytes ${limits.baselineBytes} B`,
       );
     }
-    if (measured.gzipBytes > limits.baselineGzipBytes) {
+    if (measured.gzipBytes !== limits.baselineGzipBytes) {
       errors.push(
-        `${file}: ${measured.gzipBytes} B gzip > accepted baselineGzipBytes ` +
+        `${file}: ${measured.gzipBytes} B gzip != factual baselineGzipBytes ` +
           `${limits.baselineGzipBytes} B gzip`,
       );
     }

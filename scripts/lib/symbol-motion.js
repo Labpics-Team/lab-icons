@@ -6,6 +6,8 @@ import { compactDataLiteral } from './generated-module.js';
 import { compileOpticalClock } from './optical-clock.js';
 import { compileCalendarSymbol } from './calendar-symbol.js';
 import { opticalPathSource } from '../../src/core/optical-compile.js';
+import { opticalPosition, sampleOpticalPath } from '../../src/core/optical-sampling.js';
+import { _negativeSpaceConstraint } from '../../src/core/glyph-operators.js';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 24);
 const variants = ['outline', 'filled'];
@@ -14,15 +16,35 @@ const variants = ['outline', 'filled'];
 export function compileSemanticCorpus(root, corpus) {
   const document = loadSymbolSource(root);
   const author = loadAuthorBaseline(root, { manifest: projectAuthorBaseline(document) });
-  const { contracts, jointEvidence } = compileAuthorAnatomyWithEvidence(author, projectAuthorAnatomy(document), undefined, { scope: 'source' });
+  const { gesturesByVariant, jointEvidence } = compileAuthorAnatomyWithEvidence(author, projectAuthorAnatomy(document));
   const semantics = Object.fromEntries(Object.keys(corpus.symbols).map(id => [id,
-    compileSymbolMotion(id, corpus.symbols[id].data, Object.fromEntries(variants.map(variant => [variant,
-      { motion: { gestures: contracts[`${id}/${variant}`]?.gestures ?? [] } }])), document.symbols[id], jointEvidence, document.opticalProfiles)]));
+    compileSymbolMotion(id, corpus.symbols[id].data, gesturesByVariant, document.symbols[id], jointEvidence, document.opticalProfiles)]));
   return { semantics, families: compileSymbolFamilies(semantics, document, corpus) };
 }
 
+/** Interpolated control points are convex combinations of the adjacent optical supports.
+ * Translating that hull stays inside the envelope of the motion's end offsets. */
+function verifyNudgeClearance(label, axes, path, partId, track) {
+  if (!path || path.stroke || !track || !['x', 'y'].includes(track.property)) {
+    throw new TypeError(`${label}: nudge requires its own filled path and translation`);
+  }
+  const motion = track.stops.map(([, value]) => value);
+  const low = Math.min(0, ...motion), high = Math.max(0, ...motion);
+  const moving = track.property === 'x' ? 0 : 1;
+  let clearance = Infinity;
+  for (const weight of axes.weight) for (const opsz of axes.opsz) {
+    const points = sampleOpticalPath(path, opticalPosition(axes, weight, opsz));
+    for (let index = 0; index < points.length; index++) {
+      const delta = index % 2 === moving;
+      clearance = Math.min(clearance, points[index] + (delta ? low : 0), 24 - points[index] - (delta ? high : 0));
+    }
+  }
+  _negativeSpaceConstraint({ kind: 'exterior-margin', requiredMinimum: 0, measured: clearance / 24,
+    measurementMethod: 'ink-bounds-to-canvas', participants: [partId, 'canvas'], name: label });
+}
+
 /** Semantic lowering consumes validated author gesture tracks, never infers intent from names. */
-export function compileSymbolMotion(symbol, data, capabilities, declaration, joints = {}, profiles = {}) {
+export function compileSymbolMotion(symbol, data, gesturesByVariant, declaration, joints = {}, profiles = {}) {
   const calendar = compileCalendarSymbol(data, declaration, profiles);
   return { ...(calendar && { calendar }), variants: Object.fromEntries(variants.map(variant => {
     const anatomy = declaration.variants[variant].anatomy;
@@ -55,7 +77,7 @@ export function compileSymbolMotion(symbol, data, capabilities, declaration, joi
         ...(layer && { layer, ...(own.role === 'counter' && { negative: true }) }) };
     });
     const effects = {};
-    for (const gesture of capabilities?.[variant]?.motion?.gestures ?? []) {
+    for (const gesture of gesturesByVariant[`${symbol}/${variant}`] ?? []) {
       const id = gesture.id.slice(gesture.id.indexOf('.') + 1);
       const tracks = gesture.tracks.map(track => ({ partId: track.partId,
         property: track.kind === 'translate' ? track.axis : track.kind,
@@ -63,6 +85,11 @@ export function compileSymbolMotion(symbol, data, capabilities, declaration, joi
       if (tracks.some(track => !parts.some(part => part.id === track.partId))) continue;
       effects[id] = { duration: id === 'cycle' || id === 'activity' ? 900 : id === 'ring' ? 500 : 260,
         rest: gesture.restProgress ?? 0, tracks };
+    }
+    if (anatomy.gesture?.law === 'direction.nudge' && anatomy.gesture.amplitude !== undefined) {
+      const part = parts.find(item => item.id === anatomy.gesture.partId);
+      verifyNudgeClearance(`${symbol}/${variant}: nudge exceeds the optical canvas`, data.axes,
+        sourcePaths[part?.pathIndex], anatomy.gesture.partId, effects.nudge?.tracks[0]);
     }
     const drawn = parts.filter(part => part.draw);
     if (drawn.length) effects.draw = { duration: 360, rest: 1,

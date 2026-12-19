@@ -283,6 +283,13 @@ function arcPoint(c, theta) {
   return [x, y];
 }
 
+export function straightPathDirection(segments) {
+  const [start, end] = segments;
+  if (segments.length === 2 && start.cmd === 'M' && end.cmd === 'L') {
+    return [end.x - start.x, end.y - start.y];
+  }
+}
+
 /**
  * Lower on the authoring side only. A fixed four cubics per arc preserve
  * correspondence across the optical supports, including sweeps crossing 90°.

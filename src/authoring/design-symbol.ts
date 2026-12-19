@@ -1,8 +1,9 @@
-import { compileDesignSpec, DesignSpecError, type DesignSpec, type DesignSpecGlyph } from './design-spec.js';
+import { compileDesignSpec, deepFreeze, DesignSpecError, type DesignSpec, type DesignSpecGlyph } from './design-spec.js';
 import { sha256Hex } from '../ir/sha256.js';
 import { compileOpticalGrid, opticalScalar, type OpticalSourcePath } from '../core/optical-compile.js';
 // @ts-expect-error The same exact geometry utilities are used by DesignSpec and offline compilation.
-import { cubicPathData, pathBBox } from '../core/path-data.js';
+import { cubicPathData, parsePathData, pathBBox, straightPathDirection } from '../core/path-data.js';
+import { padStroke, strokeProjection, type InkBounds, type LineDirection } from '../core/stroke-bounds.js';
 import type { IconSymbol, IconVariant, SymbolPart, SymbolTrack, SymbolGesture, SymbolVariantSemantics } from '../render/index.js';
 import type { OpticalAxes, OpticalAxis, OpticalPath } from '../render/optical-grid.js';
 
@@ -28,8 +29,8 @@ const axesDefault: OpticalAxes = { weight: [300, 400, 600], opsz: [16, 24, 48] }
 const variants = ['outline', 'filled'] as const;
 const span = 24;
 const stableId = /^[a-z][a-z0-9]*(?:[.-][a-z0-9]+)*$/;
-type Bounds = { minX: number; maxX: number; minY: number; maxY: number };
-type Master = { weight: number; opsz: number; glyph: DesignSpecGlyph; paths: OpticalSourcePath[]; bounds: Map<string, Bounds> };
+type Ink = { box: InkBounds; half: number; direction?: LineDirection };
+type Master = { weight: number; opsz: number; glyph: DesignSpecGlyph; paths: OpticalSourcePath[]; ink: Map<string, Ink> };
 
 function check(condition: unknown, at: string, message: string): asserts condition {
   if (!condition) throw new DesignSpecError('INVALID_VALUE', at, message);
@@ -41,27 +42,19 @@ function axis(value: OpticalAxis, at: string): OpticalAxis {
   return [value[0], value[1], value[2]];
 }
 
-function freeze<T>(value: T): T {
-  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
-    for (const item of Object.values(value)) freeze(item);
-    Object.freeze(value);
-  }
-  return value;
-}
-
 function masterAt(options: DesignSymbolOptions, variant: IconVariant, weight: number, opsz: number, sourceSize: number): Master {
   const at = `${variant} ${weight}/${opsz}`;
   try {
     const glyph = compileDesignSpec(options.master(Object.freeze({ variant, weight, opsz })), { icon: options.icon, variant, size: sourceSize });
-    const bounds = new Map<string, Bounds>();
+    const ink = new Map<string, Ink>();
     const individual = glyph.parts.map(part => {
       const d = cubicPathData(part.d, span) as string;
       const strokeWidth = part.paint.kind === 'stroke' ? part.paint.strokeWidth * span : undefined;
-      const box = pathBBox(d) as Bounds, half = (strokeWidth ?? 0) / 2;
-      bounds.set(part.id, { minX: box.minX - half, minY: box.minY - half, maxX: box.maxX + half, maxY: box.maxY + half });
-      return { d, strokeWidth, strokeLinecap: part.paint.kind === 'stroke' ? part.paint.linecap : undefined };
+      const direction = part.paint.kind === 'stroke' && part.paint.linecap === 'butt' ? straightPathDirection(parsePathData(d)) : undefined;
+      ink.set(part.id, { box: pathBBox(d) as InkBounds, half: (strokeWidth ?? 0) / 2, direction });
+      return { d, fillRule: part.fillRule ?? undefined, strokeWidth, strokeLinecap: part.paint.kind === 'stroke' ? part.paint.linecap : undefined };
     });
-    return { weight, opsz, glyph, paths: individual, bounds };
+    return { weight, opsz, glyph, paths: individual, ink };
   } catch (error) {
     if (error instanceof DesignSpecError) throw new DesignSpecError(error.code, `${at}.${error.at}`, error.message);
     throw new DesignSpecError('INVALID_VALUE', at, error instanceof Error ? error.message : String(error));
@@ -75,13 +68,11 @@ function shapeKey(glyph: DesignSpecGlyph): string {
 }
 
 /**
- * Every point of a sampled cubic is a convex combination of corresponding
- * support points; stroke width is sampled by the same law. Per-support ink
- * boxes therefore bound the whole optical cell. A declared gap also needs a
- * common separating direction: four endpoint distances alone can hide a crossing.
+ * Control points and stroke width interpolate together. Each cell needs one
+ * bound on the stroke projection, not four unrelated flat-cap boxes.
  */
 function checkInk(grid: readonly Master[], variant: IconVariant): void {
-  const margin = (boxes: Iterable<Bounds>) => {
+  const margin = (boxes: Iterable<InkBounds>) => {
     let result = Infinity;
     for (const box of boxes) result = Math.min(result, box.minX, box.minY, span - box.maxX, span - box.maxY);
     return result;
@@ -91,21 +82,27 @@ function checkInk(grid: readonly Master[], variant: IconVariant): void {
       throw new DesignSpecError('CONSTRAINT_VIOLATION', at, `оптический просвет ${actual.toFixed(5)} < ${minimum.toFixed(5)}`);
     }
   };
-  for (const item of grid) require(margin(item.bounds.values()), 0, `${variant} ${item.weight}/${item.opsz}.canvas`);
   for (const first of [0, 1, 3, 4]) {
     const cell = [first, first + 1, first + 3, first + 4].map(index => grid[index]!);
+    const at = `${variant} ${cell[0]!.weight}/${cell[0]!.opsz}–${cell[3]!.weight}/${cell[3]!.opsz}`;
+    const bounds = cell.map(() => new Map<string, InkBounds>());
+    for (const id of cell[0]!.ink.keys()) {
+      const parts = cell.map(item => item.ink.get(id)!);
+      const projection = strokeProjection(parts.map(part => part.direction));
+      parts.forEach(({ box, half }, index) => bounds[index]!.set(id, padStroke(box, half, projection)));
+    }
+    require(Math.min(...bounds.map(box => margin(box.values()))), 0, `${at}.canvas`);
     for (const [index, rule] of cell[0]!.glyph.designSpec.negativeSpace.constraints.entries()) {
-      // Validate the interpolated contract, using the largest required margin in this cell.
       const minimum = span * Math.max(...cell.map(item => item.glyph.designSpec.negativeSpace.constraints[index]!.requiredMinimum));
       if (minimum === 0) continue;
-      const at = `${variant} ${cell[0]!.weight}/${cell[0]!.opsz}–${cell[3]!.weight}/${cell[3]!.opsz}.negativeSpace[${index}]`;
+      const where = `${at}.negativeSpace[${index}]`;
       if (rule.kind === 'exterior-margin') {
-        require(Math.min(...cell.map(item => margin(rule.participants.slice(0, -1).map(id => item.bounds.get(id)!)))), minimum, at);
+        require(Math.min(...bounds.map(box => margin(rule.participants.slice(0, -1).map(id => box.get(id)!)))), minimum, where);
       } else {
-        const boxes = cell.map(item => [item.bounds.get(rule.participants[0]!)!, item.bounds.get(rule.participants[1]!)!] as const);
+        const boxes = bounds.map(box => [box.get(rule.participants[0]!)!, box.get(rule.participants[1]!)!] as const);
         const gap = (lo: 'minX' | 'minY', hi: 'maxX' | 'maxY') =>
           Math.max(0, Math.min(...boxes.map(([a, b]) => b[lo] - a[hi])), Math.min(...boxes.map(([a, b]) => a[lo] - b[hi])));
-        require(Math.hypot(gap('minX', 'maxX'), gap('minY', 'maxY')), minimum, at);
+        require(Math.hypot(gap('minX', 'maxX'), gap('minY', 'maxY')), minimum, where);
       }
     }
   }
@@ -152,8 +149,7 @@ function compileVariant(options: DesignSymbolOptions, axes: OpticalAxes, variant
   for (const master of grid) check(shapeKey(master.glyph) === structure, `${variant} ${master.weight}/${master.opsz}`,
     'части, порядок, композиция и правила просветов не меняются между опорами');
   checkInk(grid, variant);
-  // A zero-radius rectangle has the same four corners as its rounded masters.
-  // Retain correspondence only for that family; the neutral SVG stays exact.
+  // Only a rectangle with round supports needs trailing corner segments at zero radius.
   const rounded = source.glyph.parts.map((_, i) => grid.some(item => item.glyph.parts[i]!.topologySignature === 'MLALALALAZ'));
   const masters = grid.map(({ weight, opsz, glyph, paths }) => {
     const parts = paths.map((path, i) => rounded[i] && glyph.parts[i]!.topologySignature === 'MLLLZ'
@@ -164,21 +160,23 @@ function compileVariant(options: DesignSymbolOptions, axes: OpticalAxes, variant
   let paths: readonly OpticalPath[];
   try { paths = compileOpticalGrid({ axes, source: masters[4]!.paths, masters }).paths; }
   catch (error) { throw new DesignSpecError('INVALID_VALUE', variant, error instanceof Error ? error.message : String(error)); }
-  // Instances of distinct client drawings of the same symbol must not share SVG mask IDs.
-  const key = `${options.icon}/${variant}/${sha256Hex(JSON.stringify([structure, paths]))}`;
-  const layer = composition.kind === 'mask-subtract' ? key : undefined;
-  const parts: SymbolPart[] = composition.kind === 'compound' ? [{ id: 'shape', key, pathIndex: 0, anchor: [12, 12] }]
-    : source.glyph.parts.map((part, pathIndex) => {
+  // Cutouts define the shared coverage. Within one polarity there is no paint order.
+  const identity = (geometry: unknown) => sha256Hex(JSON.stringify([options.icon, variant, axes, geometry]));
+  const authored = source.glyph.parts;
+  const cutouts = composition.kind === 'mask-subtract' ? composition.subtractPartIds : undefined;
+  const layer = cutouts && identity(cutouts.slice().sort().map(id => [id, paths[authored.findIndex(part => part.id === id)]]));
+  const parts: readonly SymbolPart[] = composition.kind === 'compound'
+    ? [{ id: 'shape', key: identity(paths[0]), pathIndex: 0, anchor: [12, 12] }]
+    : authored.map((part, pathIndex) => {
       const anchor = (dim: 0 | 1) => opticalScalar(part.anchor[dim] * span, (w, o) => grid[w * 3 + o]!.glyph.parts[pathIndex]!.anchor[dim] * span);
       const opticalAnchor = [anchor(0), anchor(1)] as const;
-      return { id: part.id, key: `${key}/${part.id}`, pathIndex, anchor: [opticalAnchor[0].base, opticalAnchor[1].base],
+      const flatStroke = strokeProjection(grid.map(item => item.ink.get(part.id)!.direction));
+      return { id: part.id, key: identity([layer, part.id, paths[pathIndex]]), pathIndex, anchor: [opticalAnchor[0].base, opticalAnchor[1].base],
         ...(opticalAnchor.some(value => value.terms.length) && { opticalAnchor }),
-        ...(layer && composition.kind === 'mask-subtract' && { layer, negative: composition.subtractPartIds.includes(part.id) }) };
+        ...(flatStroke.some(value => value !== 1) && { flatStroke }),
+        ...(layer && { layer, negative: cutouts!.includes(part.id) }) };
     });
-  // A mask's author chooses the base/subtract paint order separately from part declaration.
-  const ordered = composition.kind === 'mask-subtract'
-    ? [...composition.basePartIds, ...composition.subtractPartIds].map(id => parts.find(part => part.id === id)!) : parts;
-  const semantic: SymbolVariantSemantics = { paintAtRest: true, parts: ordered, effects: compileGestures(options.gestures, variant, ordered) };
+  const semantic: SymbolVariantSemantics = { paintAtRest: true, parts, effects: compileGestures(options.gestures, variant, parts) };
   return { svg: source.glyph.svg, paths, semantic };
 }
 
@@ -189,7 +187,7 @@ export function compileDesignSymbol(options: DesignSymbolOptions): IconSymbol {
   const input = options.axes ?? axesDefault;
   const axes: OpticalAxes = { weight: axis(input.weight, 'weight'), opsz: axis(input.opsz, 'opsz') };
   const outline = compileVariant(options, axes, 'outline'), filled = compileVariant(options, axes, 'filled');
-  return freeze<IconSymbol>({ id: options.icon, outline: outline.svg, filled: filled.svg,
+  return deepFreeze<IconSymbol>({ id: options.icon, outline: outline.svg, filled: filled.svg,
     data: { version: 1, axes, variants: { outline: { paths: outline.paths }, filled: { paths: filled.paths } } },
     semantics: { variants: { outline: outline.semantic, filled: filled.semantic } } });
 }

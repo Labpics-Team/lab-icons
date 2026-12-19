@@ -129,6 +129,11 @@ export async function runSymbolLottieCases({ lottie, icons, exportLottie, cases,
         control?.seek(duration * progress);
         const frame = observationFrame(icon.element), svg = container.querySelector('svg'); assert(svg, item.name + ': player is empty');
         const actual = await raster(observedPlayer(svg, animation), frame), expected = await raster(canonicalSvg(icon.element), frame);
+        if (item.verifyInk) for (const pixels of [actual, expected]) {
+          const width = Math.ceil(frame[2] * scale);
+          const alpha = (x, y) => pixels[4 * (Math.floor((y - frame[1]) * scale) * width + Math.floor((x - frame[0]) * scale)) + 3];
+          item.verifyInk(alpha, variant, progress, () => Number.parseInt(request.color.slice(7), 16));
+        }
         const row = { name: item.name, variant, weight, opsz, progress, natural, ...compareSymbolPixels(actual, expected) };
         if (corpus) {
           const authored = await raster(authoredSvg(item.raw[variant], request.color), frame);
@@ -141,16 +146,6 @@ export async function runSymbolLottieCases({ lottie, icons, exportLottie, cases,
           const masked = item.symbol.semantics?.variants?.[variant]?.parts.some(part => part.negative);
           row.authored.tolerance = masked ? .5 : .05;
           assert(acceptsSymbolPixels(row.authored, row.authored.tolerance), item.name + ': author parity ' + JSON.stringify(row));
-        }
-        if (item.file) {
-          const file = new DOMParser().parseFromString(item.file.replaceAll('currentColor', request.color), 'image/svg+xml');
-          const frame = document.createElementNS(NS, 'svg'), figure = file.documentElement;
-          figure.setAttribute('width', 24); figure.setAttribute('height', 24); frame.append(figure);
-          const pixels = await raster(frame, [0, 0, 24, 24]);
-          const alpha = ([x, y]) => pixels[4 * (y * scale * 24 * scale + x * scale) + 3];
-          row.fileAlpha = { ink: item.inkAt.map(alpha), clear: item.clearAt.map(alpha) };
-          assert(row.fileAlpha.ink.every(value => value === parseInt(request.color.slice(7), 16)) &&
-            row.fileAlpha.clear.every(value => value === 0), item.name + ': tint is not uniform across the SVG coverage ' + JSON.stringify(row.fileAlpha));
         }
         receipts.push(row); assert(acceptsSymbolPixels(row, corpus ? .05 : .125), item.name + ': raster mismatch ' + JSON.stringify(row));
       }

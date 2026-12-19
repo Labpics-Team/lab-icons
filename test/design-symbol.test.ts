@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { compileDesignSpec, compileDesignSymbol, type DesignSpec, type DesignSymbolOptions } from '../src/authoring/index.js';
 import { exportLottie, packDotLottie } from '../src/lottie/index.js';
 import { renderIcon } from '../src/render/index.js';
+import { exportCompose } from '../src/authoring/compose.js';
 import { resolveSymbolPose } from '../src/render/pose.js';
 
 type Position = Parameters<DesignSymbolOptions['master']>[0];
@@ -47,6 +48,36 @@ it('keeps the exact authored center, samples physical width and pivot, and expor
   expect(packDotLottie(encoded.animation).length).toBeGreaterThan(100);
 });
 
+// A supported renderer must never quietly change an open stroke or the pivot of a gesture.
+it('keeps the Compose artifact drawable by the published numeric renderer', () => {
+  const turn = { duration: 300, tracks: [{ partId: 'arm', property: 'rotate', stops: [[0, 0], [1, 90]] }] } as const;
+  const variant = (point: Position, cap: 'round' | 'butt' = 'round', movePivot = false): DesignSpec => {
+    const source = line(point), part = source.parts[0]!;
+    return { ...source, parts: [{ ...part, anchor: movePivot ? 'pivot' : 'center',
+      paint: { kind: 'stroke', width: 0.06 + (point.weight - 400) / 10000, linecap: cap } }] };
+  };
+  const authored = (master: DesignSymbolOptions['master'], duration = 300) =>
+    compileDesignSymbol({ icon: 'client.arm', master, gestures: { turn: { ...turn, duration } } });
+  const convert = (symbol: ReturnType<typeof authored>) => exportCompose(symbol, { packageName: 'client.icons' });
+  const result = convert(authored(point => variant(point)));
+  expect(result.file).toBe('ClientArmSymbol.kt');
+  const another = exportCompose(authored(point => variant(point)), { packageName: 'client.icons', name: 'client-arm-2' });
+  expect(another.file).toBe('ClientArm2Symbol.kt');
+  expect(another.source).toContain('val `clientArm2`');
+  expect(another.source).toContain('decodeSymbolData("client.arm"');
+  // The actual Maven decoder accepts this established packet version; the public result is one Kotlin file.
+  const chunks = [...result.source.matchAll(/^        "([A-Za-z0-9+/=]+)",?$/gm)].map(([, chunk]) => chunk).join('');
+  expect(atob(chunks).slice(0, 5)).toBe('LICN\x05');
+  expect(() => convert(authored(point => variant(point, 'butt')))).toThrow(/flat stroke caps/);
+  const closed = authored(point => {
+    const source = variant(point, 'butt');
+    return { ...source, parts: [{ ...source.parts[0]!, geometry: { kind: 'circle', center: 'center', radius: 0.2 } }] };
+  });
+  expect(() => convert(closed)).not.toThrow();
+  expect(() => convert(authored(point => variant(point, 'round', true)))).toThrow(/fixed rotation anchor/);
+  expect(() => convert(authored(point => variant(point), 300.5))).toThrow(/whole duration/);
+});
+
 function ring(radius = 0.24): DesignSpec {
   return {
     version: 1, anchors: [center],
@@ -56,6 +87,27 @@ function ring(radius = 0.24): DesignSpec {
     decorators: [{ id: 'negative', kind: 'knockout', partId: 'window', targetPartIds: ['shell'] }], negativeSpace: [],
   };
 }
+it('exports the same named states that web consumers see', () => {
+  const idle = compileDesignSymbol({ icon: 'client-ring', master: () => ring() });
+  const active = compileDesignSymbol({ icon: 'client-active', master: () => ring(0.3) });
+  const semantics = { ...idle.semantics!, states: { active, idle: { id: idle.id } } };
+  const expected = { ...idle, semantics };
+  const family = { ...idle, states: { idle, active }, semantics: { ...semantics, states: { active: { id: idle.id } } } };
+  const options = { packageName: 'client.icons' };
+  const svg = (symbol: typeof idle, state: string) => renderIcon(symbol, { size: 20, state });
+  expect(svg(family, 'active')).toBe(svg(expected, 'active'));
+  expect(svg(family, 'active')).not.toBe(svg(family, 'idle'));
+  expect(exportCompose(family, options)).toEqual(exportCompose(expected, options));
+
+  const embedded = { ...active, semantics: { ...active.semantics!, states: { absent: idle } } };
+  expect(exportCompose({ ...family, states: { ...family.states, active: embedded } }, options)).toEqual(exportCompose(expected, options));
+  expect(() => exportCompose({ ...idle, states: { selected: active } }, options)).toThrow(/reserves "selected"/);
+  const missing = { id: 'missing' } as unknown as typeof active;
+  expect(() => exportCompose({ ...idle, states: { active: missing } }, options)).toThrow(/active.*compiled artwork/);
+  const different = compileDesignSymbol({ icon: 'client-narrow', master: () => ring(), axes: { weight: [350, 400, 600], opsz: [16, 24, 48] } });
+  expect(() => exportCompose({ ...idle, states: { active: different } }, options)).toThrow(/active.*optical axes/);
+});
+
 it('keeps negative paint isolated, and distinct client drawings of the same symbol do not collide', () => {
   const icon = 'client-ring';
   const first = compileDesignSymbol({ icon, master: () => ring() });
@@ -104,20 +156,80 @@ it('does not silently invent motion for disjoint parts or hide a missing axis su
   expect(renderIcon(symbol)).toBe(compileDesignSpec(line({ variant: 'outline', weight: 400, opsz: 20 }), { icon: 'pair', size: 20 }).svg);
 });
 
-function compactTile({ opsz }: Position): DesignSpec {
-  const tile = ring();
-  return { ...tile, parts: [{ ...tile.parts[0]!, geometry: { kind: 'rect', center: 'center',
-    width: .56, height: .32, cornerRadius: opsz === 24 ? 0 : .16 } }, tile.parts[1]!] };
+it('keeps the original sharp rectangle while sharing its corners with optical supports', () => {
+  const icon = 'compact-tile';
+  const tile = ({ opsz }: Position): DesignSpec => {
+    const source = ring();
+    return { ...source, parts: [{ ...source.parts[0]!, geometry: { kind: 'rect', center: 'center',
+      width: .56, height: .32, cornerRadius: opsz === 24 ? 0 : .16 } }, source.parts[1]!],
+    composition: { kind: 'compound', fillRule: 'evenodd' }, decorators: [] };
+  };
+  const symbol = compileDesignSymbol({ icon, master: tile });
+  const master = compileDesignSpec(tile({ variant: 'filled', weight: 400, opsz: 24 }), { icon, variant: 'filled' });
+  expect(master.parts[0]!.d).toBe('M0.22 0.34H0.78V0.66H0.22Z');
+  expect(renderIcon(symbol, { variant: 'filled' })).toBe(master.svg);
+  expect(exportLottie(symbol, { variant: 'filled', transition: { from: { opsz: 24 }, to: { opsz: 48 } } }).ok).toBe(true);
+  expect(() => compileDesignSymbol({ icon, master: at => at.opsz === 48
+    ? { ...tile(at), parts: ring().parts } : tile(at) })).toThrow(/correspondence or paint/);
+});
+
+function opticalBar(
+  { weight }: Pick<Position, 'weight'>,
+  linecap: 'round' | 'butt' = 'butt',
+  end: readonly [number, number] = [.95, .5],
+  width = .04 + (weight - 300) * .0003,
+): DesignSpec {
+  const x = end[0] - .5, y = end[1] - .5;
+  return {
+    version: 1,
+    anchors: [center, { id: 'left', kind: 'polar', from: 'center', angle: 180, distance: .45 },
+      { id: 'right', kind: 'polar', from: 'center', angle: Math.atan2(y, x) * 180 / Math.PI, distance: Math.hypot(x, y) }],
+    parts: [{ id: 'bar', role: 'ink', geometry: { kind: 'line', from: 'left', to: 'right' },
+      paint: { kind: 'stroke', width, linecap } }],
+    composition: { kind: 'layers' }, decorators: [], negativeSpace: [],
+  };
 }
 
-it('keeps an exact sharp neutral frame while sharing optical corners with a fully rounded frame', () => {
-  const icon = 'compact-tile';
-  const compound = (at: Position): DesignSpec => ({ ...compactTile(at),
-    composition: { kind: 'compound', fillRule: 'evenodd' }, decorators: [] });
-  const tile = compileDesignSymbol({ icon, master: compound });
-  const neutral = compileDesignSpec(compound({ variant: 'filled', weight: 400, opsz: 24 }), { icon, variant: 'filled' });
-  expect(renderIcon(tile, { variant: 'filled' })).toBe(neutral.svg);
-  expect(exportLottie(tile, { variant: 'filled', transition: { from: { opsz: 24 }, to: { opsz: 48 } } }).ok).toBe(true);
-  expect(() => compileDesignSymbol({ icon, master: at => at.opsz === 48
-    ? { ...compound(at), parts: ring().parts } : compound(at) })).toThrow(/correspondence or paint/);
+it('keeps straight stroke ends when the optical width grows, including the exported canvas', () => {
+  const icon = 'optical-bar';
+  const heavy = compileDesignSpec(opticalBar({ weight: 600 }), { icon });
+  expect(heavy.parts[0]!.d).toBe('M0.05 0.5L0.95 0.5');
+  expect(() => compileDesignSpec(opticalBar({ weight: 600 }, 'round'), { icon })).toThrow(/canvas-containment/);
+  const symbol = compileDesignSymbol({
+    icon, master: at => {
+      const master = opticalBar(at);
+      return { ...master, parts: [{ ...master.parts[0]!, anchor: 'center' }] };
+    },
+    gestures: { 'half-turn': { duration: 300, tracks: [{ partId: 'bar', property: 'rotate', stops: [[0, 0], [1, 180]] }] } },
+  });
+  for (const weight of [300, 500, 600]) {
+    const position = { size: 16, weight, opsz: 32 };
+    const [bar] = resolveSymbolPose(symbol, position).paints;
+    expect(Array.from(bar!.coordinates)).toEqual([expect.closeTo(1.2, 9), 12, expect.closeTo(22.8, 9), 12]);
+    expect(bar!.strokeWidth).toBeCloseTo(24 * (.04 + (weight - 300) * .0003), 9);
+    expect(renderIcon(symbol, position)).toContain('stroke-linecap="butt"');
+  }
+  for (const options of [
+    { weight: 600 },
+    { transition: { from: { weight: 300 }, to: { weight: 600 } } },
+    { weight: 600, gesture: 'half-turn', reducedMotion: true },
+  ]) {
+    const lottie = exportLottie(symbol, options);
+    expect(lottie.ok).toBe(true);
+    if (!lottie.ok) throw new Error(lottie.reason.message);
+    expect(lottie.animation).toMatchObject({ w: 24, h: 24 });
+    expect(lottie.animation.meta.labIcons!.offset.every(value => value === 0)).toBe(true);
+  }
+});
+
+it('does not certify axes from endpoint ink boxes when the stroke turns in between', () => {
+  const icon = 'turning-bar';
+  const master = ({ weight }: Position) =>
+    opticalBar({ weight }, 'butt', weight === 300 ? [.03, .5015] : [.45, .6], .12);
+  for (const weight of [300, 400, 600]) {
+    expect(compileDesignSpec(master({ weight, variant: 'outline', opsz: 16 }), { icon }).parts).toHaveLength(1);
+  }
+  // With the endpoints interpolated, dx crosses zero, and the .06 half-width
+  // extends past the left edge from the fixed x=.05 endpoint.
+  expect(() => compileDesignSymbol({ icon, master })).toThrow(/canvas/);
 });

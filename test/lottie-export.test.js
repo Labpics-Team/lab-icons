@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { exportLottie, lottieCapabilities } from '../src/lottie/index.ts';
 import { numericLottieContours } from '../src/lottie/numeric-path.ts';
 import calendar from '../dist/symbols/calendar-number.js';
+import reload from '../dist/symbols/reload.js';
 import time from '../dist/symbols/time.js';
 import volume from '../dist/states/volume.js';
 
@@ -41,6 +42,26 @@ describe('common numeric IconSymbol Lottie export', () => {
     const reduced = exportLottie(time, { gesture: 'advance', from: -.5, to: 2.5, reducedMotion: true });
     expect(reduced.animation.op).toBe(1);
     expect(layers(reduced.animation).filter(layer => /clock-(minute|hour)/.test(layer.nm)).map(layer => layer.ks.r.k)).toEqual(expect.arrayContaining([900, 75]));
+  });
+
+  it.each(['outline', 'filled'])('fits the exported Reload pose without reserving the full rotation in %s', variant => {
+    const optics = { variant, size: 16, weight: 500, opsz: 'auto' };
+    const encode = request => {
+      const result = exportLottie(reload, { ...optics, ...request });
+      expect(result.ok).toBe(true);
+      return result.animation;
+    };
+    const still = encode({}), cycle = encode({ gesture: 'cycle' });
+    for (const request of [{ reducedMotion: true }, { from: 0, to: 0 }]) {
+      const pose = encode({ gesture: 'cycle', ...request });
+      expect([pose.w, pose.h, pose.op]).toEqual([still.w, still.h, 1]);
+      expect(pose.meta.labIcons.offset).toEqual(still.meta.labIcons.offset);
+    }
+    const turn = encode({ gesture: 'cycle', to: .61, reducedMotion: true });
+    expect(turn.meta.labIcons.offset[0]).toBeGreaterThan(0);
+    expect(turn.w).toBeGreaterThan(still.w);
+    expect(turn.w).toBeLessThan(cycle.w);
+    expect(turn.h).toBeLessThan(cycle.h);
   });
 
   it('accepts explicit calendar dates and state transitions through the same render options', () => {

@@ -1,6 +1,29 @@
 {
  "version": 1,
  "artifacts": {
+  "dist/authoring/compose.d.ts": {
+   "baselineBytes": 583,
+   "baselineGzipBytes": 344,
+   "maxBytes": 583,
+   "maxGzipBytes": 344,
+   "allowedModules": [],
+   "forbiddenNeedles": [
+    "sourceMappingURL"
+   ]
+  },
+  "dist/authoring/compose.js": {
+   "baselineBytes": 5653,
+   "baselineGzipBytes": 2630,
+   "maxBytes": 5852,
+   "maxGzipBytes": 2671,
+   "allowedModules": [
+    "src/authoring/compose.ts",
+    "src/authoring/kotlin.js"
+   ],
+   "forbiddenNeedles": [
+    "sourceMappingURL"
+   ]
+  },
   "dist/authoring/design-spec.d.ts": {
    "baselineBytes": 7567,
    "baselineGzipBytes": 2132,
@@ -32,19 +55,20 @@
    ]
   },
   "dist/authoring/index.js": {
-   "baselineBytes": 50804,
-   "baselineGzipBytes": 19674,
+   "baselineBytes": 49685,
+   "baselineGzipBytes": 19306,
    "maxBytes": 70596,
    "maxGzipBytes": 19674,
    "allowedModules": [
     "src/authoring/design-spec.ts",
     "src/authoring/design-symbol.ts",
+    "src/authoring/index.ts",
     "src/core/anatomy-gen.js",
     "src/core/annulus-content-geometry.js",
     "src/core/glyph-operators.js",
     "src/core/optical-compile.js",
     "src/core/path-data.js",
-    "src/ir/render.ts",
+    "src/core/stroke-bounds.ts",
     "src/ir/sha256.ts",
     "src/ir/svg-assembly.ts"
    ],
@@ -243,8 +267,8 @@
    ]
   },
   "dist/export/lottie.js": {
-   "baselineBytes": 28265,
-   "baselineGzipBytes": 12727,
+   "baselineBytes": 28194,
+   "baselineGzipBytes": 12722,
    "maxBytes": 39655,
    "maxGzipBytes": 14626,
    "allowedModules": [
@@ -7722,8 +7746,8 @@
    ]
   },
   "dist/motion/index.js": {
-   "baselineBytes": 33051,
-   "baselineGzipBytes": 11729,
+   "baselineBytes": 32782,
+   "baselineGzipBytes": 11719,
    "maxBytes": 33051,
    "maxGzipBytes": 11729,
    "allowedModules": [
@@ -7766,7 +7790,7 @@
   },
   "dist/render/index.js": {
    "baselineBytes": 6548,
-   "baselineGzipBytes": 2918,
+   "baselineGzipBytes": 2919,
    "maxBytes": 8990,
    "maxGzipBytes": 3277,
    "allowedModules": [
@@ -10948,10 +10972,10 @@
    ]
   },
   "dist/symbols/cloud-download.js": {
-   "baselineBytes": 66443,
-   "baselineGzipBytes": 21948,
-   "maxBytes": 66443,
-   "maxGzipBytes": 21948,
+   "baselineBytes": 66681,
+   "baselineGzipBytes": 22018,
+   "maxBytes": 66681,
+   "maxGzipBytes": 22018,
    "allowedModules": [],
    "forbiddenNeedles": [
     "sourceMappingURL",

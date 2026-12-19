@@ -3,6 +3,13 @@
 Иконки для веба и Compose. У каждой есть два начертания, контурное и залитое.
 Толщину линий и пропорции можно подобрать под размер текста.
 
+## SVG для макета
+
+- [Контурные SVG](https://github.com/Labpics-Team/lab-icons/tree/main/masters/figma/2416636003859748575/Outline)
+- [Залитые SVG](https://github.com/Labpics-Team/lab-icons/tree/main/masters/figma/2416636003859748575/Filled)
+
+Откройте нужную иконку и нажмите **Download raw file**.
+
 ## Начало работы
 
 ```sh
@@ -25,9 +32,8 @@ pnpm add @labpics/icons
 ## Работа с исходниками
 
 После `pnpm install --frozen-lockfile` запустите `pnpm verify`. Команда собирает
-пакет и проверяет его. Чтобы [открыть каталог и экспортировать иконки](https://github.com/Labpics-Team/lab-icons/blob/main/docs/catalog.md#сборка-и-размещение),
-соберите его командой
-`pnpm catalog:build` и проверьте через `pnpm catalog:check`.
+пакет и проверяет его. Для [локальной сборки каталога](https://github.com/Labpics-Team/lab-icons/blob/main/docs/catalog.md#сборка-и-размещение)
+запустите `pnpm catalog:build`. Команда `pnpm catalog:check` проверяет каталог.
 
 [Исходные рисунки](https://github.com/Labpics-Team/lab-icons/blob/main/docs/symbol-source.md) · [Импорт из Figma](https://github.com/Labpics-Team/lab-icons/blob/main/docs/agent-workflow.md) ·
 [Авторинг через SDK](https://github.com/Labpics-Team/lab-icons/blob/main/docs/authoring.md) · [Выпуск](https://github.com/Labpics-Team/lab-icons/blob/main/docs/build-release.md) ·

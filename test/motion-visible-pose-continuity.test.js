@@ -13,6 +13,7 @@ class Element {
   setAttribute(name, value) { this.attributes.set(name, value); }
   getAttribute(name) { return this.attributes.get(name) ?? null; }
   append(child) { this.children.push(child); child.parent = this; }
+  prepend(child) { this.children.unshift(child); child.parent = this; }
   remove() { this.parent.children = this.parent.children.filter(child => child !== this); }
 }
 function scene(symbol, options) {

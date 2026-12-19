@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { installedBrowserInputs } from './lib/installed-browser-inputs.mjs';
-import { parseDocumentation } from './lib/docs-markdown.js';
+import { authoringTransitionSource, authoringTutorialExample } from './lib/authoring-tutorial.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), output = process.env.LAB_ICONS_EVIDENCE_DIR ?? join(root, 'preview/symbol-lottie');
 mkdirSync(output, { recursive: true });
@@ -29,9 +29,9 @@ for (const name of Object.keys(manifest.icons)) {
   }
   names.push(name);
 }
-const [authorExample] = parseDocumentation(readFileSync(join(root, 'docs/authoring.md'), 'utf8')).examples;
+const authorExample = authoringTutorialExample(readFileSync(join(root, 'docs/authoring.md'), 'utf8'));
 const source = `
-${corpus ? '' : authorExample + "\nimport { renderIcon } from '@labpics/icons/render';"}
+${corpus ? '' : authoringTransitionSource(authorExample)}
 import lottie from 'lottie-web';
 import * as motion from '@labpics/motion';
 import { createSymbolMotion } from '@labpics/icons/motion';
@@ -61,35 +61,20 @@ const semantic = symbols.flatMap(symbol => ['outline', 'filled'].flatMap(variant
   { name: symbol.id + '/' + gesture + '/reduced', symbol, variant, semantic: true, options: { gesture, from: .83, to: .17, duration: 317, reducedMotion: true } },
   { name: symbol.id + '/' + gesture + '/still', symbol, variant, semantic: true, options: { gesture, from: .37, to: .37, duration: 317 } },
 ])));
-function overlappingFile() {
-  const id = 'client-connection';
-  const circle = (id, center, radius, role) => ({ id, role, geometry: { kind: 'circle', center, radius }, paint: { kind: 'fill' } });
-  const symbol = compileDesignSymbol({ icon: id, master: () => ({ version: 1,
-    anchors: [{ id: 'center', kind: 'canvas', at: 'center' },
-      { id: 'left', kind: 'polar', from: 'center', angle: 180, distance: .11 },
-      { id: 'right', kind: 'polar', from: 'center', angle: 0, distance: .11 }],
-    parts: [circle('lead', 'left', .245, 'body'), circle('trail', 'right', .245, 'body'), circle('cutout', 'center', .045, 'decorator')],
-    composition: { kind: 'mask-subtract', basePartIds: ['lead', 'trail'], subtractPartIds: ['cutout'] },
-    decorators: [{ id: 'punch', kind: 'knockout', partId: 'cutout', targetPartIds: ['lead', 'trail'] }], negativeSpace: [],
-  }) });
-  const variant = 'filled';
-  return { name: 'own-shared-ink', symbol, variant, semantic: true, options: {},
-    file: renderIcon(symbol, { variant }), inkAt: [[6, 12], [12, 9.25], [18, 12]], clearAt: [[12, 12], [2, 2]] };
-}
 const cases = corpus ? symbols.map(symbol => ({ name: symbol.id, symbol, options: {}, raw: raw[symbol.id] })) : [
-  overlappingFile(),
   ...semantic,
   { name: 'own-outline-scan', symbol: beacon, variant: 'outline', semantic: true, complete: true,
     options: { size: 16, weight: 526, opsz: 16, gesture: 'scan' } },
   { name: 'own-filled-scan', symbol: createBeacon({ corner: .55 }), variant: 'filled', semantic: true,
     options: { size: 48, weight: 462, opsz: 48, gesture: 'scan', from: .8, to: .1 } },
-  { name: 'own-optics-transition', semantic: true, symbol: compileDesignSymbol({ icon: 'client-beacon',
-    master: at => {
+  { name: 'own-state-transition', symbol: beaconStates, semantic: true, options: beaconTransition, verifyInk: verifyBeaconInk },
+  { name: 'own-optics-transition', semantic: true, symbol: compileDesignSymbol({
+    icon: beacon.id, master(at) {
       const spec = beaconMaster(at, .55);
-      return at.opsz !== 16 || at.variant === 'outline' ? spec : { ...spec, parts: spec.parts.map(part =>
+      return at.variant !== 'filled' || at.opsz !== 24 ? spec : { ...spec, parts: spec.parts.map(part =>
         part.id === 'window' ? { ...part, geometry: { ...part.geometry, cornerRadius: 0 } } : part) };
-    } }),
-    options: { transition: { from: { weight: 300, opsz: 48 }, to: { weight: 600, opsz: 16 } } } },
+    },
+  }), options: { transition: { from: { weight: 300, opsz: 48 }, to: { weight: 600, opsz: 16 } } } },
   { name: 'calendar-static', symbol: calendar, options: { date: date(28), timeZone: 'UTC' } },
   { name: 'independent-paints', symbol: database, options: {} },
   ...[time, history].map(symbol => ({ name: symbol.id + '-advance', symbol, options: { gesture: 'advance', from: -.3, to: 1.8, duration: 1000 } })),
