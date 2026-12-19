@@ -118,7 +118,7 @@ export function referenceNudgeTranslation(declaration, id, gesture, progress, vi
   const pulse = 1 - Math.abs(2 * progress - 1);
   if (pulse === 0) return [0, 0];
   const horizontal = law.direction === 'left' || law.direction === 'right';
-  const amount = (horizontal ? viewBox[2] : viewBox[3]) / 8 * pulse;
+  const amount = (law.amplitude ?? (horizontal ? viewBox[2] : viewBox[3]) / 8) * pulse;
   return horizontal ? [law.direction === 'left' ? -amount : amount, 0] : [0, law.direction === 'up' ? -amount : amount];
 }
 /** SVG2 bbox измеряется на connected raw surface; Chromium 140 не создаёт

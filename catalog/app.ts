@@ -16,15 +16,15 @@ let familyId = '';
 let symbol: IconSymbol | undefined;
 let mounted: MountedIcon | undefined;
 let options: RenderIconOptions = { size: 24, weight: 400, opsz: 'auto', variant };
-let previous: RenderIconOptions | undefined;
+let transitionFrom: RenderIconOptions | undefined;
 let revision = 0;
 let clip: SymbolPlayback | undefined;
 let driver: Pick<SymbolPlayback, 'stop' | 'finish'> | undefined;
-let position = 0;
+let position: number | undefined;
 let colorChanged = false;
 let detailOpener: HTMLElement | undefined;
 const modules = new Map<string, Promise<IconSymbol>>();
-const duration = 1000;
+const transitionDuration = 1000;
 const labels: Record<string, string> = {
   left: 'Влево', right: 'Вправо', up: 'Вверх', down: 'Вниз', normal: 'Обычное', unread: 'Новое', off: 'Выключено', on: 'Включено',
   high: 'Высокая', middle: 'Средняя', low: 'Низкая', quiet: 'Тихо', mute: 'Без звука', date: 'Дата', today: 'Сегодня', clear: 'Пустой', grid: 'Сетка',
@@ -39,30 +39,48 @@ function load(id: string) {
   if (!modules.has(id)) modules.set(id, loaders[id]().catch(error => { modules.delete(id); throw error; }));
   return modules.get(id)!;
 }
-function progress(value: number) { position = value; input('progress').value = String(value); $('progress-value').textContent = `${Math.round(value * 100)}%`; }
+function progress(value?: number) {
+  position = value;
+  input('progress').value = String(value ?? 0);
+  $('progress-value').textContent = `${Math.round((value ?? 0) * 100)}%`;
+}
 function stop() {
   driver?.stop(); driver = undefined;
   $('play-label').textContent = 'Воспроизвести';
 }
-function clearClip() { stop(); clip?.stop(); clip = undefined; progress(0); }
+function clearClip() { stop(); clip?.stop(); clip = undefined; progress(); }
 function currentEffects() {
   const selected = options.state && symbol?.semantics?.states?.[options.state];
   return (selected && selected.semantics || symbol?.semantics)?.variants[variant].effects ?? {};
 }
-function updateAnimationChoices(preferred = select('animation').value) {
+function updateAnimationChoices() {
   const animation = select('animation');
+  const chosen = animation.value;
   const choices = [new Option('Без движения', ''), ...Object.keys(currentEffects()).map(id => new Option(label(id), id))];
-  if (previous) choices.push(new Option('Переход', 'transition'));
+  if (transitionFrom) choices.push(new Option('Переход', 'transition'));
   animation.replaceChildren(...choices);
-  animation.value = choices.some(option => option.value === preferred) ? preferred : choices[1]?.value ?? '';
+  animation.value = choices.some(option => option.value === chosen) ? chosen : '';
   const disabled = !animation.value;
   for (const id of ['play', 'reverse', 'progress']) ($<HTMLButtonElement>(id)).disabled = disabled;
 }
-function apply(next: RenderIconOptions, animate = true) {
+function sameContent(left: RenderIconOptions, right: RenderIconOptions) {
+  return left.state === right.state && left.date?.getTime() === right.date?.getTime() && left.timeZone === right.timeZone;
+}
+function apply(next: RenderIconOptions) {
   if (!mounted) return;
-  clearClip(); previous = { ...options }; options = { ...next };
-  mounted.set(options, { duration: animate ? 180 : 0, reducedMotion: input('reduce-motion').checked });
-  updateAnimationChoices(animate ? 'transition' : '');
+  const same = sameContent(options, next);
+  const from = transitionFrom && !sameContent(transitionFrom, options) ? transitionFrom : undefined;
+  const animation = select('animation').value;
+  const frame = same && options.variant === next.variant && animation &&
+    (animation !== 'transition' || from) ? position : undefined;
+  if (frame === undefined) clearClip();
+  else { clip?.stop(); clip = undefined; }
+  // Tailor both endpoints of a content change without replacing its source pose.
+  transitionFrom = from && same ? { ...next, state: from.state, date: from.date, timeZone: from.timeZone } : options;
+  options = { ...next };
+  if (frame === undefined) mounted.set(options, { duration: 180, reducedMotion: input('reduce-motion').checked });
+  else seek(frame);
+  updateAnimationChoices();
   updateDetail();
 }
 function renderGrid() {
@@ -82,7 +100,11 @@ function renderGrid() {
   $('visible-count').textContent = `${filtered.length} из ${entries.length}`;
 }
 function highlight() {
-  for (const tile of document.querySelectorAll<HTMLElement>('.symbol-tile')) tile.setAttribute('aria-pressed', String(tile.dataset.id === selectedId));
+  const grid = $('grid');
+  const current = grid.querySelector<HTMLElement>('.symbol-tile[aria-pressed="true"]');
+  if (current?.dataset.id === selectedId) return;
+  current?.setAttribute('aria-pressed', 'false');
+  grid.querySelector(`.symbol-tile[data-id="${CSS.escape(selectedId)}"]`)?.setAttribute('aria-pressed', 'true');
 }
 function serializedOptions(value: RenderIconOptions) {
   const fields = [`size: ${value.size}`, `weight: ${value.weight}`, `opsz: ${JSON.stringify(value.opsz)}`, `variant: '${value.variant}'`];
@@ -93,9 +115,10 @@ function serializedOptions(value: RenderIconOptions) {
 function code() {
   const path = familyId ? `states/${familyId}` : `symbols/${selectedId}`;
   const animation = select('animation').value;
-  const target = `const element = document.querySelector('#icon');\nelement.style.color = '${input('color').value}';\n`;
-  if (animation) return `import icon from '@labpics/icons/${path}';\nimport { createSymbolMotion } from '@labpics/icons/motion';\nimport * as motion from '@labpics/motion';\n\n${target}const view = createSymbolMotion(motion).mount(element, icon, ${serializedOptions(animation === 'transition' && previous ? previous : options)});\n` +
-    (animation === 'transition' ? `view.set(${serializedOptions(options)}, { duration: ${duration} });` : `view.effect('${animation}', { duration: ${duration} });`) + '\n// При удалении элемента: view.dispose();';
+  const target = `const element = document.querySelector('#icon');\n` +
+    (colorChanged ? `element.style.color = '${input('color').value}';\n` : '');
+  if (animation) return `import icon from '@labpics/icons/${path}';\nimport { createSymbolMotion } from '@labpics/icons/motion';\nimport * as motion from '@labpics/motion';\n\n${target}const view = createSymbolMotion(motion).mount(element, icon, ${serializedOptions(animation === 'transition' && transitionFrom ? transitionFrom : options)});\n` +
+    (animation === 'transition' ? `view.set(${serializedOptions(options)}, { duration: ${transitionDuration} });` : `view.effect('${animation}');`) + '\n// При удалении элемента: view.dispose();';
   return `import icon from '@labpics/icons/${path}';\nimport { renderIcon } from '@labpics/icons/render';\n\n${target}element.innerHTML = renderIcon(icon, ${serializedOptions(options)});`;
 }
 function updateDetail() {
@@ -117,7 +140,7 @@ function updateDetail() {
   highlight(); message('export-status');
   const url = new URL(location.href); url.searchParams.set('icon', selectedId); url.searchParams.set('variant', variant);
   if (familyId) url.searchParams.set('family', familyId); else url.searchParams.delete('family');
-  history.replaceState(null, '', url);
+  if (url.href !== location.href) history.replaceState(null, '', url);
 }
 async function choose(id: string, requestedFamily?: string, present = true) {
   const entry = byId.get(id); if (!entry) return;
@@ -134,7 +157,7 @@ async function choose(id: string, requestedFamily?: string, present = true) {
   syncModal();
   try {
     const next = await load(key); if (ownRevision !== revision) return;
-    mounted?.dispose(); symbol = next; selectedId = id; familyId = membership?.family ?? ''; previous = undefined;
+    mounted?.dispose(); symbol = next; selectedId = id; familyId = membership?.family ?? ''; transitionFrom = undefined;
     options = { size: Number(input('size').value), weight: Number(input('weight').value),
       opsz: input('auto-optics').checked ? 'auto' : Number(input('opsz').value), variant,
       ...(membership ? { state: membership.state } : {}),
@@ -163,8 +186,10 @@ function prepareClip() {
   if (!mounted) return;
   const animation = select('animation').value;
   const reducedMotion = input('reduce-motion').checked || preference.matches;
-  mounted.set(animation === 'transition' && previous ? previous : options, { duration: 0 });
-  clip = animation === 'transition' ? mounted.set(options, { duration, reducedMotion }) : mounted.effect(animation, { duration, reducedMotion });
+  mounted.set(animation === 'transition' && transitionFrom ? transitionFrom : options, { duration: 0 });
+  clip = animation === 'transition'
+    ? mounted.set(options, { duration: transitionDuration, reducedMotion })
+    : mounted.effect(animation, { reducedMotion });
   clip.pause();
 }
 function ensureClip() {
@@ -174,22 +199,24 @@ function ensureClip() {
 }
 function seek(value: number) {
   ensureClip();
-  clip?.seek(value * duration); progress(value);
+  if (clip) clip.seek(value * clip.duration);
+  progress(value);
 }
 function play(reverse = false) {
   if (!mounted || !select('animation').value) return;
   if (driver && !reverse) { stop(); return; }
   stop();
   // The range rounds to its step, including to an endpoint before the last frame.
-  let start = position, end = reverse ? 0 : 1;
+  let start = position ?? 0, end = reverse ? 0 : 1;
   if (!clip || start === end) { clip?.stop(); clip = undefined; start = reverse ? 1 : 0; }
   // Preparation applies the current reduced-motion choice. Check that clip's
   // timing before choosing an immediate endpoint or creating a driver.
   ensureClip();
   if (!clip) return;
-  if (clip.duration === 0) {
+  const duration = clip.duration;
+  if (duration === 0) {
     if (reverse) {
-      mounted.set(select('animation').value === 'transition' && previous ? previous : options, { duration: 0 });
+      mounted.set(select('animation').value === 'transition' && transitionFrom ? transitionFrom : options, { duration: 0 });
       if (select('animation').value !== 'transition') mounted.effect(select('animation').value, { to: 0, duration: 0, reducedMotion: true });
     }
     clip = undefined; progress(end); return;
@@ -211,17 +238,21 @@ function download(content: string | Uint8Array, type: string, filename: string) 
 }
 async function exportFile() {
   if (!symbol) return;
-  const captured = { symbol, options: { ...options }, previous, animation: select('animation').value,
+  const captured = { symbol, options: { ...options }, transitionFrom, animation: select('animation').value,
     format: select('format').value, id: selectedId, color: input('color').value as `#${string}`,
     frame: mounted?.element.outerHTML };
   message('export-status');
   try {
     if (captured.format === 'svg') {
-      download((captured.frame ?? renderIcon(captured.symbol, captured.options)).replaceAll('currentColor', captured.color), 'image/svg+xml', `${captured.id}.svg`); return;
+      const svg = (captured.frame ?? renderIcon(captured.symbol, captured.options)).replaceAll('currentColor', captured.color);
+      const { svgForExport } = await import('./svg-export.js');
+      download(svgForExport(svg), 'image/svg+xml', `${captured.id}.svg`); return;
     }
     const { exportLottie, packDotLottie } = await import('@labpics/icons/lottie');
-    const result = exportLottie(captured.symbol, { ...captured.options, color: captured.color, duration,
-      ...(captured.animation === 'transition' && captured.previous ? { transition: { from: captured.previous, to: captured.options } } : captured.animation ? { gesture: captured.animation } : {}) });
+    const playback = captured.animation === 'transition' && captured.transitionFrom
+      ? { transition: { from: captured.transitionFrom, to: captured.options }, duration: transitionDuration }
+      : captured.animation ? { gesture: captured.animation } : {};
+    const result = exportLottie(captured.symbol, { ...captured.options, color: captured.color, ...playback });
     if (!result.ok) { message('export-status', 'Это движение пока нельзя сохранить в выбранном формате. SVG текущего состояния доступен.'); return; }
     if (captured.format === 'dotlottie') download(packDotLottie(result.animation), 'application/zip', `${captured.id}.lottie`);
     else download(JSON.stringify(result.animation), 'application/json', `${captured.id}.json`);

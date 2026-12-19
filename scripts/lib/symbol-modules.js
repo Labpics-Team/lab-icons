@@ -74,6 +74,7 @@ export function symbolReleaseProjection(base, iconIds, stateGroupIds = [], varia
     './ir/candidates': base.exports['./ir/candidates'],
     './ir/render': { types: './dist/ir/render.d.ts', import: './dist/ir/render.js' },
     './authoring': { types: './dist/authoring/index.d.ts', import: './dist/authoring/index.js' },
+    './authoring/compose': { types: './dist/authoring/compose.d.ts', import: './dist/authoring/compose.js' },
     './render': { types: './dist/render/index.d.ts', import: './dist/render/index.js' },
     './motion': { types: './dist/motion/index.d.ts', import: './dist/motion/index.js' },
     './symbols/*': { types: './dist/symbols/*.d.ts', import: './dist/symbols/*.js' },

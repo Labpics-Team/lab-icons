@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { installedBrowserInputs } from './lib/installed-browser-inputs.mjs';
-import { parseDocumentation } from './lib/docs-markdown.js';
+import { authoringTransitionSource, authoringTutorialExample } from './lib/authoring-tutorial.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), output = process.env.LAB_ICONS_EVIDENCE_DIR ?? join(root, 'preview/symbol-lottie');
 mkdirSync(output, { recursive: true });
@@ -29,9 +29,9 @@ for (const name of Object.keys(manifest.icons)) {
   }
   names.push(name);
 }
-const [authorExample] = parseDocumentation(readFileSync(join(root, 'docs/authoring.md'), 'utf8')).examples;
+const authorExample = authoringTutorialExample(readFileSync(join(root, 'docs/authoring.md'), 'utf8'));
 const source = `
-${corpus ? '' : authorExample}
+${corpus ? '' : authoringTransitionSource(authorExample)}
 import lottie from 'lottie-web';
 import * as motion from '@labpics/motion';
 import { createSymbolMotion } from '@labpics/icons/motion';
@@ -67,8 +67,14 @@ const cases = corpus ? symbols.map(symbol => ({ name: symbol.id, symbol, options
     options: { size: 16, weight: 526, opsz: 16, gesture: 'scan' } },
   { name: 'own-filled-scan', symbol: createBeacon({ corner: .55 }), variant: 'filled', semantic: true,
     options: { size: 48, weight: 462, opsz: 48, gesture: 'scan', from: .8, to: .1 } },
-  { name: 'own-optics-transition', symbol: beacon, semantic: true,
-    options: { transition: { from: { weight: 300, opsz: 48 }, to: { weight: 600, opsz: 16 } } } },
+  { name: 'own-state-transition', symbol: beaconStates, semantic: true, options: beaconTransition, verifyInk: verifyBeaconInk },
+  { name: 'own-optics-transition', semantic: true, symbol: compileDesignSymbol({
+    icon: beacon.id, master(at) {
+      const spec = beaconMaster(at, .55);
+      return at.variant !== 'filled' || at.opsz !== 24 ? spec : { ...spec, parts: spec.parts.map(part =>
+        part.id === 'window' ? { ...part, geometry: { ...part.geometry, cornerRadius: 0 } } : part) };
+    },
+  }), options: { transition: { from: { weight: 300, opsz: 48 }, to: { weight: 600, opsz: 16 } } } },
   { name: 'calendar-static', symbol: calendar, options: { date: date(28), timeZone: 'UTC' } },
   { name: 'independent-paints', symbol: database, options: {} },
   ...[time, history].map(symbol => ({ name: symbol.id + '-advance', symbol, options: { gesture: 'advance', from: -.3, to: 1.8, duration: 1000 } })),

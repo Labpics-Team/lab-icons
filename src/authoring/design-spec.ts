@@ -6,15 +6,16 @@ import {
   type RecipeResult,
   type RecipeStrokePaint,
 } from '../ir/recipes.js';
-import type { DesignSpecGlyphProvenance, GlyphIR, GlyphPart } from '../ir/glyph-types.js';
-import { assembleGlyphSvg } from '../ir/svg-assembly.js';
+import type { DesignSpecGlyphProvenance, GlyphComposition, GlyphIR, GlyphPart } from '../ir/glyph-types.js';
+import { assembleGlyphCompound, assembleGlyphFrame, assembleGlyphLayers } from '../ir/svg-assembly.js';
 import { sha256Hex } from '../ir/sha256.js';
 // @ts-ignore — существующий zero-IO geometry owner пока JS-only.
-import { _canonicalPoint, _negativeSpaceConstraint, buildConstructivePrimitive } from '../core/glyph-operators.js';
+import { _canonicalPoint, _deepFreeze, _negativeSpaceConstraint, buildConstructivePrimitive } from '../core/glyph-operators.js';
 // @ts-expect-error — существующий zero-IO geometry owner пока JS-only.
 import { genSuperellipse, topologySignature as computeTopologySignature } from '../core/anatomy-gen.js';
 // @ts-expect-error — существующий exact geometry utility пока JS-only.
-import { parsePathData, pathBBox } from '../core/path-data.js';
+import { parsePathData, pathBBox, straightPathDirection } from '../core/path-data.js';
+import { padStroke, strokeProjection } from '../core/stroke-bounds.js';
 
 export type DesignSpecErrorCode =
   | 'UNSUPPORTED_VERSION'
@@ -68,13 +69,8 @@ const NEGATIVE_SPACE_MEASUREMENTS = [
   'ink-bounds-to-canvas', 'axis-aligned-group-bounds-separation',
 ] as const;
 
-function deepFreeze<T>(value: T): T {
-  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
-    Object.freeze(value);
-    for (const child of Object.values(value as Record<string, unknown>)) deepFreeze(child);
-  }
-  return value;
-}
+/** @internal */
+export const deepFreeze = _deepFreeze as <T>(value: T) => T;
 
 export const designSpecContract = deepFreeze({
   schema: 'labpics.design-spec/1',
@@ -802,19 +798,6 @@ function lowerPaint(paint: DesignPaint): RecipeFillPaint | RecipeStrokePaint {
   });
 }
 
-function inkBounds(
-  bbox: RecipePart['bbox'],
-  paint: RecipeFillPaint | RecipeStrokePaint,
-): RecipePart['bbox'] {
-  const half = paint.kind === 'stroke' ? paint.strokeWidth / 2 : 0;
-  return Object.freeze({
-    minX: bbox.minX - half,
-    minY: bbox.minY - half,
-    maxX: bbox.maxX + half,
-    maxY: bbox.maxY + half,
-  });
-}
-
 function assertPaintedInkInsideCanvas(bbox: RecipePart['bbox'], partId: string): void {
   const measured = Math.min(bbox.minX, bbox.minY, 1 - bbox.maxX, 1 - bbox.maxY);
   try {
@@ -908,14 +891,16 @@ function lowerParsedDesignSpec(spec: DesignSpec): LoweredDesignSpec {
     const width = serializedBounds.maxX - serializedBounds.minX;
     const height = serializedBounds.maxY - serializedBounds.minY;
     const open = part.geometry.kind === 'line' || part.geometry.kind === 'arc';
-    const zeroArc = (parsePathData(lowered.geometry.d) as { cmd: string; rx?: number; ry?: number }[])
-      .some(({ cmd, rx, ry }) => cmd === 'A' && (rx === 0 || ry === 0));
+    const segments = parsePathData(lowered.geometry.d) as { cmd: string; rx?: number; ry?: number }[];
+    const zeroArc = segments.some(({ cmd, rx, ry }) => cmd === 'A' && (rx === 0 || ry === 0));
     if (!Number.isFinite(width) || !Number.isFinite(height)
       || zeroArc || (open ? width <= 0 && height <= 0 : width <= 0 || height <= 0)) {
       fail('INVALID_VALUE', `parts.${part.id}.geometry`, 'сериализация выродила объявленную геометрию');
     }
     const paint = lowerPaint(part.paint);
-    const bbox = inkBounds(lowered.bbox, paint);
+    const direction = paint.kind === 'stroke' && paint.linecap === 'butt' ? straightPathDirection(segments) : undefined;
+    const bbox = paint.kind === 'stroke'
+      ? padStroke(lowered.bbox, paint.strokeWidth / 2, strokeProjection([direction])) : lowered.bbox;
     assertPaintedInkInsideCanvas(bbox, part.id);
     return deepFreeze({
       id: part.id,
@@ -957,6 +942,21 @@ function canonicalSpecJson(value: unknown): string {
   }
   return JSON.stringify(value);
 }
+
+/** A DesignSpec owns the coverage of its unit canvas, not two copies of its paint. */
+function assembleDesignSpecSvg(parts: readonly GlyphPart[], composition: GlyphComposition, size: number, digest: string): string {
+  const [opening, closing] = assembleGlyphFrame([0, 0, 1, 1], [size, size]);
+  if (composition.kind === 'layers') return opening + assembleGlyphLayers(parts) + closing;
+  if (composition.kind === 'compound') return opening + assembleGlyphCompound(parts, composition.fillRule) + closing;
+  const byId = new Map(parts.map(part => [part.id, part]));
+  const paint = (ids: readonly string[], color: string) =>
+    assembleGlyphLayers(ids.map(id => byId.get(id)!)).replaceAll('currentColor', color);
+  const frame = 'x="0" y="0" width="1" height="1"', mask = `lab-icons-design-${digest.slice(7)}`;
+  return `${opening}<defs><mask id="${mask}" maskUnits="userSpaceOnUse" ${frame} mask-type="luminance">` +
+    `<rect ${frame} fill="#000"/>${paint(composition.basePartIds, '#fff')}${paint(composition.subtractPartIds, '#000')}` +
+    `</mask></defs><rect ${frame} mask="url(#${mask})"/>${closing}`;
+}
+
 
 /** DesignSpec → GlyphIR. */
 export function compileDesignSpec<TIcon extends string>(
@@ -1000,7 +1000,7 @@ export function compileDesignSpec<TIcon extends string>(
     viewBox,
     parts,
     d: parts.map(({ d }) => d).join(''),
-    svg: assembleGlyphSvg(viewBox, parts, lowered.composition, [size, size]),
+    svg: assembleDesignSpecSvg(parts, lowered.composition, size, specSha256),
     composition: lowered.composition,
     provenance: { kind: 'design-spec', specVersion: 1, specSha256, state: 'candidate' },
     designSpec: {

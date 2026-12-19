@@ -4,8 +4,8 @@ import { createHash } from 'node:crypto';
 import { authorIconNames, authorMasterVersion, loadAuthorBaseline } from './author-baseline.js';
 import { loadSymbolSource, SYMBOL_VARIANTS, verifySymbolComponents, writeSymbolSourceProjections } from './symbol-source.js';
 
-/** Import a read-only Figma capture. Only changed master bytes are copied.
- * Existing master paths are immutable; unchanged shapes retain their capture version.
+/** Import a read-only Figma capture. Serialization-only changes keep the old master.
+ * Unchanged ordered paths and fill rules retain their capture version and author bindings.
  * A changed shape loses its old semantic annotation rather than inheriting guesses.
  */
 export function syncFigmaSource({ root, captureRoot, manifest, write = false }) {
@@ -20,8 +20,8 @@ export function syncFigmaSource({ root, captureRoot, manifest, write = false }) 
   for (const id of names) for (const variant of SYMBOL_VARIANTS) {
     const previous = source.symbols[id].variants[variant];
     const incoming = manifest.icons[id][variant];
-    const same = previous.provenance.sha256 === incoming.sha256;
-    if (same) {
+    const sourceShape = captured.icons[id][variant];
+    if (previous.provenance.normalizedSource.pathFingerprintSha256 === sourceShape.author.pathFingerprintSha256) {
       next.symbols[id].variants[variant].provenance.version = authorMasterVersion(previous.provenance, source.capture.source);
       continue;
     }
@@ -30,17 +30,14 @@ export function syncFigmaSource({ root, captureRoot, manifest, write = false }) 
     }
     const destination = resolve(root, incoming.master);
     if (!destination.startsWith(`${resolve(root)}${sep}`)) throw new Error('Figma sync: master path escapes repository');
-    const bytes = Buffer.from(captured.icons[id][variant].rawSvg);
+    const bytes = Buffer.from(sourceShape.rawSvg);
     if (existsSync(destination) && !readFileSync(destination).equals(bytes)) throw new Error(`Figma sync: immutable master would be overwritten: ${incoming.master}`);
-    const sourceShape = captured.icons[id][variant];
-    const sameContours = previous.provenance.normalizedSource.pathFingerprintSha256 === incoming.normalizedSource.pathFingerprintSha256;
-    const anatomy = sameContours ? structuredClone(previous.anatomy) : {
+    const anatomy = {
       classification: 'unclassified',
       parts: sourceShape.sourceContract.parts.map((part, pathIndex) => ({ pathIndex, id: `path-${pathIndex + 1}`, role: 'unclassified' })),
     };
-    if (anatomy.masterSha256) anatomy.masterSha256 = incoming.sha256;
     next.symbols[id].variants[variant] = { provenance: { ...incoming, style: previous.provenance.style }, anatomy };
-    changes.push({ id, variant, geometryChanged: !sameContours, master: incoming.master });
+    changes.push({ id, variant, geometryChanged: true, master: incoming.master });
     staged.set(destination, bytes);
   }
   const { icons: _icons, counts: _counts, ...capture } = manifest;

@@ -24,6 +24,7 @@ describe('capability and design contract', () => {
         sfSymbols: 'not-exported',
       },
     });
+    expect(iconDesignContract.agent).toEqual({ finalGate: 'pnpm verify' });
     expect(Object.isFrozen(iconDesignContract)).toBe(true);
     expect(Object.isFrozen(iconDesignContract.constraints.angleScale)).toBe(true);
   });

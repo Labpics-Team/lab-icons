@@ -2,12 +2,16 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { loadAuthorBaseline, authorSymbolPayload } from '../scripts/lib/author-baseline.js';
-import { compileAuthorAnatomy } from '../scripts/lib/author-anatomy.js';
+import { compileAuthorAnatomy, compileAuthorAnatomyWithEvidence } from '../scripts/lib/author-anatomy.js';
 import { symbolExportName } from '../scripts/lib/symbol-modules.js';
 import { createGlyphCompiler } from '../src/ir/compiler.js';
 import { createCompiledGlyph, createCompiledCapabilities } from '../src/ir/symbol-runtime.js';
 import { compileSymbolEffect } from '../src/motion/index.js';
 import { authorPathEntries } from '../src/core/icon-geometry.js';
+import { loadSymbolSource } from '../scripts/lib/symbol-source.js';
+import { opticalVariantMasters } from '../scripts/lib/optical-corpus.js';
+import { compileSymbolMotion } from '../scripts/lib/symbol-motion.js';
+import { compileOpticalGrid } from '../src/core/optical-compile.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = path => JSON.parse(readFileSync(new URL(path, new URL('..', import.meta.url)), 'utf8'));
@@ -21,7 +25,7 @@ const directions = {
 };
 const names = Object.keys(directions);
 const circles = ['arrow-forward-circle', 'chevron-forward-circle'];
-const selected = [...names, ...circles];
+const selected = [...names, ...circles, 'cloud-download', 'download'];
 const baseline = loadAuthorBaseline(root, { manifest: { ...manifest,
   counts: { families: selected.length, variants: selected.length * 2 },
   icons: Object.fromEntries(selected.map(name => [name, manifest.icons[name]])),
@@ -110,6 +114,48 @@ describe('direction.nudge: общий закон настоящих directional 
   ])('отказывает: %s', (_, mutate, code) => {
     const invalid = structuredClone(document); mutate(invalid);
     expect(() => compileAuthorAnatomy(baseline, invalid)).toThrow(expect.objectContaining({ code }));
+  });
+
+  it('moves a separately drawn arrow without stretching the static Figma layers', () => {
+    const id = 'cloud-download', doc = loadSymbolSource(root), symbol = doc.symbols[id];
+    const variants = ['outline', 'filled'];
+    const recipe = read(symbol.opticalMaster);
+    const data = { version: 1, axes: doc.axisDesign, variants: Object.fromEntries(variants.map(variant =>
+      [variant, { paths: compileOpticalGrid(opticalVariantMasters(doc, symbol, variant, baseline.icons[id][variant], recipe.variants[variant])).paths }])) };
+    const lower = declared => {
+      const { contracts, gesturesByVariant } = compileAuthorAnatomyWithEvidence(baseline, { ...stored, icons: { [id]: declared } });
+      return { contracts, semantics: compileSymbolMotion(id, data, gesturesByVariant, { ...symbol,
+        variants: Object.fromEntries(variants.map(variant => [variant, { anatomy: declared[variant] }])) }) };
+    };
+    const declared = stored.icons[id];
+    const { contracts, semantics } = lower(declared);
+    const annotated = compileAuthorAnatomy(baseline, { ...stored, icons: { [id]: declared } }, undefined, { scope: 'motion' });
+    for (const variant of variants) {
+      expect(contracts[`${id}/${variant}`]).toBeUndefined();
+      const source = baseline.icons[id][variant].sourceContract.parts;
+      const geometry = parts => parts.map(({ id, role, identity, anchor, anchorSource, ...paint }) => paint);
+      expect(geometry(annotated[`${id}/${variant}`].parts)).toEqual(geometry(source));
+      expect(semantics.variants[variant].parts.map(part => [part.id, part.pathIndex])).toEqual([['incoming-arrow', 0], ['cloud-shell', 1]]);
+      expect(semantics.variants[variant].effects.nudge.tracks).toEqual([
+        { partId: 'incoming-arrow', property: 'y', stops: [[0, 0], [0.5, 0.75], [1, 0]] },
+      ]);
+      const overrun = structuredClone(declared);
+      overrun[variant].gesture.amplitude = 3;
+      expect(() => lower(overrun)).toThrow('nudge exceeds the optical canvas');
+    }
+    const missingChoice = structuredClone(declared);
+    delete missingChoice.outline.gesture.amplitude;
+    expect(() => lower(missingChoice)).toThrow(expect.objectContaining({ code: 'LAW_TOPOLOGY_UNSUPPORTED' }));
+    const extraControl = structuredClone(declared);
+    Object.assign(extraControl.outline.parts[1], { role: 'control', anchor: [0.5, 0.5], anchorMeaning: 'canvas-center' });
+    expect(() => lower(extraControl)).toThrow(expect.objectContaining({ code: 'LAW_TOPOLOGY_UNSUPPORTED' }));
+  });
+
+  it('does not turn a Filled download cutout into a moving arrow', () => {
+    const filled = declaration('download', 'filled', 'down');
+    filled.gesture.amplitude = 0.75;
+    expect(() => compileAuthorAnatomy(baseline, { ...stored, icons: { download: { filled } } }))
+      .toThrow(expect.objectContaining({ code: 'LAW_TOPOLOGY_UNSUPPORTED' }));
   });
 
   it.each(circles)('%s: окружность не получает движение внутреннего знака по сходству', icon => {
