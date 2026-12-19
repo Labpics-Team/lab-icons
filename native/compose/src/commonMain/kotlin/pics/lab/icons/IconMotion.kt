@@ -199,14 +199,18 @@ public class IconMotion internal constructor(
             val key = data.parts[track.partIndex].key
             val paint = paints.first { it.part.key == key }
             val value = paint.channel(track.property)
-            val turn = !effect.elapsedHours && track.property == 3 && kotlin.math.abs(track.values.last() - track.values.first()) == 360f
             val base = sampleTrack(track, from, effect.elapsedHours)
-            val start = if (replay && !turn) base else value.value
+            val delta = value.value - base
+            // Carry completed turns, not a phase offset from a different visible pose.
+            val turns = if (!effect.elapsedHours && track.property == 3 && kotlin.math.abs(track.values.last() - track.values.first()) == 360f)
+                kotlin.math.floor(delta / 360f + .5f) * 360f else 0f
+            val start = if (replay) base + turns else value.value
+            val correction = if (replay) 0f else delta - turns
             val interior = track.times.indices.filter { !effect.elapsedHours && (if (endpoint > from) track.times[it] > from && track.times[it] < endpoint
                 else track.times[it] < from && track.times[it] > endpoint) }.let { if (endpoint < from) it.reversed() else it }
             val points = interior.map { track.times[it] } + endpoint
             val times = points.map { if (endpoint == from) 1f else (it - from) / (endpoint - from) }
-            val targets = points.mapIndexed { index, point -> sampleTrack(track, point, effect.elapsedHours) + (start - base) * (if (turn) 1f else 1f - times[index]) }
+            val targets = points.mapIndexed { index, point -> sampleTrack(track, point, effect.elapsedHours) + turns + correction * (1f - times[index]) }
             require(targets.all { it.isFinite() })
             IconEffectBinding(value, start, targets, listOf(0f) + times)
         }

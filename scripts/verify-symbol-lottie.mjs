@@ -63,8 +63,11 @@ const semantic = symbols.flatMap(symbol => ['outline', 'filled'].flatMap(variant
 ])));
 const cases = corpus ? symbols.map(symbol => ({ name: symbol.id, symbol, options: {}, raw: raw[symbol.id] })) : [
   ...semantic,
-  { name: 'own-outline-scan', symbol: beacon, variant: 'outline', semantic: true, complete: true,
-    options: { size: 16, weight: 526, opsz: 16, gesture: 'scan' } },
+  { name: 'own-outline-scan', symbol: compileDesignSymbol({
+    icon: beacon.id, master: at => beaconMaster(at, .55),
+    gestures: { scan: { duration: 720, tracks: [{ partId: 'signal', property: 'rotate',
+      stops: [[0, -48], [.12, -36], [.82, 282], [1, 312]] }] } },
+  }), variant: 'outline', semantic: true, complete: true, options: { size: 16, weight: 526, opsz: 16, gesture: 'scan' } },
   { name: 'own-filled-scan', symbol: createBeacon({ corner: .55 }), variant: 'filled', semantic: true,
     options: { size: 48, weight: 462, opsz: 48, gesture: 'scan', from: .8, to: .1 } },
   { name: 'own-state-transition', symbol: beaconStates, semantic: true, options: beaconTransition, verifyInk: verifyBeaconInk },

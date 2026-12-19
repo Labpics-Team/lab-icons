@@ -27,8 +27,8 @@ export function sampleSymbolTransition(target: SymbolPaintPose, start: SymbolPai
 }
 
 export function sampleSymbolEffectValue(track: SymbolTrack, phase: number, progress: number,
-  start: number, base: number, linear: boolean, preserveTurn: boolean): number {
-  return sampleSymbolTrack(track, phase, linear) + (start - base) * (preserveTurn ? 1 : 1 - progress);
+  correction: number, turns: number, linear: boolean): number {
+  return sampleSymbolTrack(track, phase, linear) + turns + correction * (1 - progress);
 }
 
 /** Only members of an explicitly declared layer normalize their coverage. */

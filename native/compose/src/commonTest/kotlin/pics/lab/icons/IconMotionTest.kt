@@ -98,6 +98,33 @@ class IconMotionTest {
         scope.cancel()
     }
 
+    @Test fun anAuthoredTurnKeepsItsPhaseAcrossReplayAndReducedMotion() = runTest {
+        val scope = CoroutineScope(coroutineContext + Job(coroutineContext[Job]) + BroadcastFrameClock())
+        val track = SymbolTrackData(0, 3, floatArrayOf(0f, 1f), floatArrayOf(-48f, 312f))
+        val scan = SymbolEffectData(1000, 0f, arrayOf(track))
+        val authored = SymbolData("client-scan", reload.axes, reload.variants.map {
+            SymbolVariantData(it.paths, it.parts, mapOf("scan" to scan), it.motionPaths)
+        }.toTypedArray())
+        val icon = IconMotion(authored, IconVariant.Outline, scope)
+        val rotation = icon.paints.single().rotation
+        repeat(2) { turn ->
+            val start = -48f + 360f * turn
+            val play = icon.effect("scan"); play.pause()
+            assertEquals(start, rotation.value, .001f)
+            play.seek(500f); assertEquals(start + 180f, rotation.value, .001f)
+            play.finish(); assertEquals(start + 360f, rotation.value, .001f)
+        }
+        icon.setState("unselected", 0).finish()
+        val segment = icon.effect("scan", to = .25f); segment.pause()
+        assertEquals(0f, rotation.value, .001f)
+        segment.finish(); assertEquals(42f, rotation.value, .001f)
+        icon.setState("unselected", 0).finish()
+        icon.reducedMotion = true
+        icon.effect("scan").finish()
+        assertEquals(312f, rotation.value, .001f)
+        icon.dispose(); scope.cancel()
+    }
+
     @Test fun stateReversalKeepsSharedEnclosureAndReducedMotionResolvesImmediately() = runTest {
         val scope = CoroutineScope(coroutineContext + Job(coroutineContext[Job]) + BroadcastFrameClock())
         val icon = IconMotion(statusStates, IconVariant.Outline, scope)

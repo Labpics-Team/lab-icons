@@ -117,8 +117,10 @@ export async function runSymbolLottieCases({ lottie, icons, exportLottie, cases,
       if (!player.isLoaded) await waitFor(player, 'DOMLoaded');
       let control;
       if (request.gesture) {
-        icon.effect(request.gesture, { to: request.from ?? 0, reducedMotion: true });
-        control = icon.effect(request.gesture, { to: request.to ?? 1, duration, reducedMotion: request.reducedMotion }); control.pause();
+        const segment = request.from !== undefined || request.to !== undefined;
+        if (segment) icon.effect(request.gesture, { to: request.from ?? 0, reducedMotion: true });
+        control = icon.effect(request.gesture, { ...(segment && { to: request.to ?? 1 }), duration, reducedMotion: request.reducedMotion });
+        control.pause();
       } else if (request.transition) { control = icon.set({ ...render, ...request.transition.to }, { duration, reducedMotion: request.reducedMotion }); control.pause(); }
       const phases = new Set(duration ? [0, .125, .25, .437, .5, .75, 1] : [1]);
       if (duration && gesture?.parameter !== 'elapsed-hours') for (const track of gesture?.tracks ?? []) for (const [stop] of track.stops) {

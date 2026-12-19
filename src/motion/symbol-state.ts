@@ -223,21 +223,18 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
       stateChannels.get(paint)?.delete(track.property);
       const base = sample(track, from, linear);
       if (!Number.isFinite(sample(track, to, linear))) throw new RangeError('Icon effect endpoint exceeds its finite coordinates');
-      const turn = !linear && track.property === 'rotate' && Math.abs(track.stops.at(-1)![1] - track.stops[0]![1]) === 360;
-      return { track, paint, start: replay && !turn ? base : paint[track.property], base, turn };
+      const delta = paint[track.property] - base;
+      // Carry completed turns, not a phase offset from a different visible pose.
+      const turns = !linear && track.property === 'rotate' && Math.abs(track.stops.at(-1)![1] - track.stops[0]![1]) === 360
+        ? 360 * Math.round(delta / 360) : 0;
+      return { track, paint, turns, correction: replay ? 0 : delta - turns };
     });
-    stop('effect');
-    if (replay) {
-      for (const { paint, track, start } of bindings) { paint[track.property] = start; writePaint(paint); }
-    }
     phases.set(name, from);
     return play('effect', duration, progress => {
       const phase = from + (to - from) * progress;
       phases.set(name, phase);
-      for (const { track, paint, start, base, turn } of bindings) {
-        // Correct from the last written visible value; the correction vanishes at the endpoint.
-        // A full turn retains its accumulated angle while keeping the same normalized phase.
-        paint[track.property] = sampleSymbolEffectValue(track, phase, progress, start, base, linear, turn);
+      for (const { track, paint, turns, correction } of bindings) {
+        paint[track.property] = sampleSymbolEffectValue(track, phase, progress, correction, turns, linear);
         writePaint(paint);
       }
     });
