@@ -20,6 +20,7 @@ import { bundleMeasurements, makeStaticPair } from './static-consumer.js';
 import { inspectLoadingGraphs, loadingAdapterSource, validateLoadingIdentity, verifiedLoadingIcons, withIndependentBrowser } from './loading-consumer.js';
 import { contractEntrypoints } from '../lib/export-surface.js';
 import { sealNpmArtifact } from '../publish-npm.mjs';
+import { releaseReadme } from '../lib/release-contract.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const BASELINE = '03a4ca3ac1bf7978f9e8f554106c132a69668afb';
@@ -54,6 +55,11 @@ function prepare(temp, label, revision) {
   command('git', ['checkout', '--quiet', '--detach', revision], source);
   process.stdout.write(`${label}: frozen install и clean prepack ${revision}\n`);
   pnpm(['install', '--frozen-lockfile'], source);
+  const navigation = label === 'candidate' ? releaseReadme(args => command('git', args, source)) : undefined;
+  if (navigation) {
+    if (navigation.commit !== revision) throw new Error('Package source changed before packing');
+    writeFileSync(join(source, 'README.md'), navigation.packed);
+  }
   const packStarted = performance.now();
   pnpm(['pack', '--pack-destination', pack], source);
   const packMs = performance.now() - packStarted;
@@ -68,6 +74,9 @@ function prepare(temp, label, revision) {
   const packageRoot = realpathSync(join(consumer, 'node_modules/@labpics/icons'));
   const installed = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8'));
   if (installed.version !== pkg.version) throw new Error(`${label}: installed package identity не совпадает`);
+  if (navigation && readFileSync(join(packageRoot, 'README.md'), 'utf8') !== navigation.packed) {
+    throw new Error('Installed README does not belong to the qualified source');
+  }
   return { label, source, consumer, packageRoot, tarball, revision, packageVersion: pkg.version, packageManager: pkg.packageManager, lockSha256: sha256(readFileSync(join(source, 'pnpm-lock.yaml'))), tarballSha256: sha256(readFileSync(tarball)), tarballBytes: readFileSync(tarball).length, packMs, installMs };
 }
 function caseImport(testCase, label) {

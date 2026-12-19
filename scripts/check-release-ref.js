@@ -3,15 +3,15 @@
  * Fail-closed provenance для пары v<version> / v<version>-dist.
  *
  * Source tag обязан дословно следовать package.json#version и указывать на
- * checkout HEAD. Dist tag — отдельный одно-родительский commit: его parent
- * равен source tag, единственный diff равен release manifest, а blob каждого
+ * checkout HEAD. Dist tag — одно-родительский commit: его parent равен
+ * source tag, diff — release manifest и README того же источника, а blob каждого
  * output байт-в-байт совпадает с только что проверенной clean-сборкой.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { STRICT_SEMVER, validateReleaseContract } from './lib/release-contract.js';
+import { releaseReadme, STRICT_SEMVER, validateReleaseContract } from './lib/release-contract.js';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -20,7 +20,7 @@ function git(root, args) {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim();
+  });
 }
 
 function output(runGit, root, args, label, errors) {
@@ -113,6 +113,16 @@ export function validateDistProvenance({
   }
 
   const expected = [...contract.files].sort();
+  const expectedChanges = [...expected];
+  try {
+    const { source, packed } = releaseReadme(args => runGit(root, args), sourceCommit);
+    if (packed !== source) expectedChanges.unshift('README.md');
+    if (runGit(root, ['show', `${distCommit}:README.md`]) !== packed) {
+      errors.push(`${distTag}: README не соответствует документации source commit`);
+    }
+  } catch (error) {
+    errors.push(`${distTag}: не удалось проверить README: ${error.message}`);
+  }
   const changed = output(
     runGit,
     root,
@@ -120,10 +130,10 @@ export function validateDistProvenance({
     `diff ${distTag}`,
     errors,
   ).split(/\r?\n/).filter(Boolean).sort();
-  if (JSON.stringify(changed) !== JSON.stringify(expected)) {
+  if (JSON.stringify(changed) !== JSON.stringify(expectedChanges)) {
     errors.push(
-      `${distTag}: commit diff не равен release manifest; ` +
-        `expected [${expected.join(', ')}], actual [${changed.join(', ')}]`,
+      `${distTag}: commit diff не равен release manifest и ожидаемому README; ` +
+        `expected [${expectedChanges.join(', ')}], actual [${changed.join(', ')}]`,
     );
   }
 

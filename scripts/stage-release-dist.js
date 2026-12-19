@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /** Stages the exact dist tree declared by release/contract.json. */
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { validateReleaseContract } from './lib/release-contract.js';
+import { releaseReadme, validateReleaseContract } from './lib/release-contract.js';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -41,10 +41,16 @@ export function stageReleaseDist({ root = ROOT, runGit = git } = {}) {
     throw new Error(`release staging требует чистый index; уже staged:\n${preStaged}`);
   }
 
+  const { packed } = releaseReadme(args => runGit(root, args));
+  if (runGit(root, ['diff', '--name-only', '--', 'README.md']).trim()) {
+    throw new Error('Release distribution requires an unchanged source README');
+  }
+  writeFileSync(join(root, 'README.md'), packed, 'utf8');
+
   // Старый tracked dist не должен пережить новый release из-за того, что его
   // больше нет в manifest. --cached оставляет ignored build tree на диске.
   runGit(root, ['rm', '-r', '--cached', '--ignore-unmatch', '--', 'dist']);
-  runGit(root, ['add', '-f', '--', ...contract.files]);
+  runGit(root, ['add', '-f', '--', 'README.md', ...contract.files]);
 
   const tracked = runGit(root, ['ls-files', 'dist']).trim().split(/\r?\n/).filter(Boolean).sort();
   const expected = [...contract.files].sort();
@@ -59,5 +65,5 @@ export function stageReleaseDist({ root = ROOT, runGit = git } = {}) {
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const files = stageReleaseDist();
-  console.log(`stage-release-dist: OK — staged ровно ${files.length} файлов release manifest`);
+  console.log(`stage-release-dist: OK — ${files.length} файлов dist и README исходной версии`);
 }
