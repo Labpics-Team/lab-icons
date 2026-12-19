@@ -214,6 +214,16 @@ describe('отдельные exports полного IR', () => {
       const actual = candidate.facade[name], old = control.facade[name];
       if (typeof old === 'function') {
         expect({ name: actual.name, length: actual.length }).toEqual({ name: old.name, length: old.length });
+      } else if (name === 'iconDesignContract') {
+        // Исторический пакет ещё подсказывает две удалённые команды рабочей копии.
+        const { proposalCommand, promotionCommand, ...agent } = old.agent;
+        expect({ proposalCommand, promotionCommand }).toEqual({
+          proposalCommand: 'pnpm validate:proposal',
+          promotionCommand: 'pnpm import:figma --write',
+        });
+        expect(actual.agent).not.toHaveProperty('proposalCommand');
+        expect(actual.agent).not.toHaveProperty('promotionCommand');
+        expect(actual).toStrictEqual({ ...old, agent });
       } else expect(actual).toEqual(old);
     }
     expect(Object.isFrozen(candidate.facade)).toBe(true);
