@@ -590,6 +590,17 @@ export function validatePackageProjection(pkg, contract) {
   return errors;
 }
 
+/** Derive navigation from the same immutable source as the installed SDK. */
+export function releaseReadme(git, commit = git(['rev-parse', 'HEAD']).trim()) {
+  if (!/^[a-f0-9]{40}$/.test(commit)) throw new Error('Release README requires a source commit');
+  const source = git(['show', `${commit}:README.md`]);
+  const packed = source.replace(
+    /(https:\/\/github\.com\/Labpics-Team\/lab-icons\/(?:blob|tree)\/)main\//g,
+    (_, prefix) => `${prefix}${commit}/`,
+  );
+  return { commit, source, packed };
+}
+
 /** npm всегда добавляет эти metadata-файлы сверх package.json#files. */
 export function installedAllowlist(contract) {
   const files = Array.isArray(contract?.files) ? contract.files : [];

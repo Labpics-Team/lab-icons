@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   declarationModuleSpecifiers,
   installedAllowlist,
+  releaseReadme,
   validatePackageProjection,
   validateReleaseContract,
   validateReleaseTypeDependencyGraph,
@@ -102,6 +103,7 @@ function provenanceGit({
     }
     if (args[0] === 'rev-parse' && args[1] === 'HEAD') return head;
     if (args[0] === 'rev-list') return `${DIST_COMMIT} ${parent}`;
+    if (args[0] === 'show' && [SOURCE_COMMIT, DIST_COMMIT].some(commit => args[1] === `${commit}:README.md`)) return '# Released fixture\n';
     if (args[0] === 'diff-tree') return `${changed.join('\n')}\n`;
     if (args[0] === 'ls-tree') return `${tracked.join('\n')}\n`;
     if (args[0] === 'hash-object') return `blob:${args.at(-1)}`;
@@ -118,7 +120,7 @@ function realGit(root, args) {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-  }).trim();
+  });
 }
 
 afterEach(() => {
@@ -319,11 +321,13 @@ describe('release contract', () => {
     const runGit = (_root, args) => {
       calls.push(args);
       if (args[0] === 'ls-files') return `${CONTRACT.files.join('\n')}\n`;
+      if (args[0] === 'rev-parse') return SOURCE_COMMIT;
+      if (args[0] === 'show') return '# Released fixture\n';
       return '';
     };
     expect(stageReleaseDist({ root: stagingRoot(), runGit })).toEqual(CONTRACT.files);
     expect(calls).toContainEqual(['rm', '-r', '--cached', '--ignore-unmatch', '--', 'dist']);
-    expect(calls).toContainEqual(['add', '-f', '--', ...CONTRACT.files]);
+    expect(calls).toContainEqual(['add', '-f', '--', 'README.md', ...CONTRACT.files]);
   });
 
   it('release source принимает только точный v<package.version> SemVer tag на HEAD', () => {
@@ -379,12 +383,16 @@ describe('release contract', () => {
     realGit(root, ['init']);
     realGit(root, ['config', 'user.name', 'release-test']);
     realGit(root, ['config', 'user.email', 'release-test@example.invalid']);
-    realGit(root, ['add', 'release/contract.json']);
+    write(root, 'README.md', '[Guide](https://github.com/Labpics-Team/lab-icons/blob/main/docs/authoring.md#use)\n');
+    realGit(root, ['add', 'release/contract.json', 'README.md']);
     realGit(root, ['commit', '-m', 'source']);
     realGit(root, ['tag', 'v0.2.0']);
 
     for (const file of CONTRACT.files) write(root, file, `built:${file}\n`);
-    realGit(root, ['add', '-f', '--', ...CONTRACT.files]);
+    const readme = releaseReadme(args => realGit(root, args)).packed;
+    expect(readme).toContain(`/blob/${realGit(root, ['rev-parse', 'HEAD']).trim()}/docs/authoring.md#use`);
+    stageReleaseDist({ root, runGit: realGit });
+    expect(realGit(root, ['show', ':README.md'])).toBe(readme);
     realGit(root, ['commit', '-m', 'dist']);
     realGit(root, ['tag', 'v0.2.0-dist']);
 
@@ -395,6 +403,14 @@ describe('release contract', () => {
       contract: CONTRACT,
       runGit: realGit,
     })).toEqual([]);
+
+    write(root, 'README.md', readme.replace(/\/blob\/[a-f0-9]{40}\//, '/blob/main/'));
+    realGit(root, ['add', 'README.md']);
+    realGit(root, ['commit', '--amend', '--no-edit']);
+    realGit(root, ['tag', '-f', 'v0.2.0-dist']);
+    expect(validateDistProvenance({
+      root, tag: 'v0.2.0', packageVersion: '0.2.0', contract: CONTRACT, runGit: realGit,
+    })).toContain('v0.2.0-dist: README не соответствует документации source commit');
 
     write(root, 'dist/ir/index.js', 'hostile working-tree drift\n');
     expect(validateDistProvenance({

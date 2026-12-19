@@ -113,7 +113,7 @@ Chromium Playwright. Manifest связывает страницы с семей�
 `pnpm generate:source` выводит `semantics/figma-baseline.json`,
 `semantics/author-anatomy.json`, `semantics/author-state-groups.json` и
 `semantics/anatomy.json`. Их не редактируют вручную.
-`pnpm check:source` обнаруживает расхождение. Census и каталоги продолжают
+`pnpm check:source` обнаруживает расхождение. Каталоги продолжают
 генерироваться сборкой; старые модели хранятся внутри семейства как
 `compatibilityModel`, чтобы не терять подтверждённые эксперименты прежнего IR.
 
