@@ -15,7 +15,7 @@ const ROOT_KEYS = [
 ];
 const PRIMARY_KEYS = ['access', 'install', 'kind'];
 const FALLBACK_KEYS = ['immutable', 'kind', 'specifier'];
-const EXPORT_KEYS = ['.', './ir', './ir/candidates', './ir/recipes', './ir/render', './authoring', './motion', './render', './symbols/*', './lottie', './lottie/*'];
+const EXPORT_KEYS = ['.', './ir', './ir/candidates', './ir/recipes', './ir/render', './authoring', './authoring/compose', './motion', './render', './symbols/*', './lottie', './lottie/*'];
 const EXPORT_CONDITIONS = Object.freeze({
   '.': ['types', 'import'],
   './ir': ['types', 'import'],
@@ -24,6 +24,7 @@ const EXPORT_CONDITIONS = Object.freeze({
   './ir/recipes': ['types', 'import'],
   './ir/render': ['types', 'import'],
   './authoring': ['types', 'import'],
+  './authoring/compose': ['types', 'import'],
   './motion': ['types', 'import'],
   './render': ['types', 'import'],
   './symbols/*': ['types', 'import'],

@@ -208,7 +208,10 @@ jobs:
         working-directory: native/compose
         run: |
           version=$(node -p "require('../../package.json').version")
-          ./gradlew -p consumer run --args=--headless "-PiconsVersion=$version" "-PiconsRepository=$PWD/build/repository"
+          authored="$RUNNER_TEMP/authored-icons"
+          node scripts/generate-authoring-sample.mjs "$authored"
+          ./gradlew -p consumer run --args=--headless "-PverifiedAuthoring=$authored" "-PiconsVersion=$version" "-PiconsRepository=$PWD/build/repository"
+          test ! -e consumer/build/generated/authoring
       - name: Upload Maven packages and rendering results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
