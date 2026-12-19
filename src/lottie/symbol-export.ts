@@ -1,6 +1,6 @@
 import type { IconSymbol, IconVariant, RenderIconOptions, SymbolGesture } from '../render/index.js';
 import { resolveSymbolPose, symbolGeometryTransition, type PreparedSymbolPart } from '../render/pose.js';
-import { sampleSymbolTrack, sampleSymbolTransition, symbolCoverageAlpha,
+import { sampleSymbolTrack, symbolCoverageAlpha,
   symbolPoseChannels, symbolRest, type SymbolPaintPose } from '../motion/symbol-sampler.js';
 import { numericLottieContours } from './numeric-path.js';
 import type { LottieAnimation, LottieCapabilities, LottieExportRequest, LottieExportResult, LottieRefusalCode } from './types.js';
@@ -34,7 +34,7 @@ function validateGesture(gesture: SymbolGesture, parts: readonly PreparedSymbolP
         track.property === 'draw' && !part.part.draw) fail('MOTION_UNSUPPORTED', 'A gesture track needs a supported channel, part and ordered finite stops');
   }
 }
-type Binding = { prepared: PreparedSymbolPart; start: PreparedSymbolPart; initial: SymbolPaintPose; present: boolean };
+type Binding = { prepared: PreparedSymbolPart; start: PreparedSymbolPart; fade?: 'in' | 'out' };
 type Timeline = ReturnType<typeof makeTimeline>;
 
 function makeTimeline(symbol: IconSymbol, request: LottieExportRequest) {
@@ -64,12 +64,12 @@ function makeTimeline(symbol: IconSymbol, request: LottieExportRequest) {
   if (!Number.isFinite(requestedDuration) || requestedDuration < 0) throw new RangeError('Lottie duration must be finite and nonnegative');
   const duration = request.reducedMotion || gesture && from === to ? 0 : requestedDuration;
   const target = new Map(last.paints.map(paint => [paint.part.key, paint]));
-  const bindings: Binding[] = first.paints.map(prepared => ({ prepared: target.get(prepared.part.key) ?? prepared,
-    start: prepared, initial: { alpha: 1, ...symbolRest }, present: target.has(prepared.part.key) }));
-  const original = new Set(first.paints.map(paint => paint.part.key));
-  if (transition) for (const prepared of last.paints) if (!original.has(prepared.part.key)) {
-    bindings.push({ prepared, start: prepared, initial: { alpha: 0, ...symbolRest }, present: true });
-  }
+  const bindings: Binding[] = first.paints.map(start => {
+    const prepared = target.get(start.part.key);
+    target.delete(start.part.key);
+    return { prepared: prepared ?? start, start, fade: prepared ? undefined : 'out' };
+  });
+  for (const prepared of target.values()) bindings.push({ prepared, start: prepared, fade: 'in' });
   const geometry = bindings.map(binding => {
     try { return symbolGeometryTransition(binding.start, binding.prepared); }
     catch (error) { return fail('TOPOLOGY_UNSUPPORTED', error instanceof Error ? error.message : String(error)); }
@@ -86,8 +86,8 @@ function makeTimeline(symbol: IconSymbol, request: LottieExportRequest) {
     let poses = cache.get(p);
     if (!poses) {
       poses = bindings.map(binding => {
-        const pose = { ...binding.initial };
-        if (transition) sampleSymbolTransition(pose, binding.initial, binding.present, p);
+        // A file starts at an authored endpoint, not an interrupted live alpha.
+        const pose = { ...symbolRest, alpha: binding.fade === 'in' ? p : binding.fade === 'out' ? 1 - p : 1 };
         if (gesture) for (const track of gesture.tracks) if (track.partId === binding.prepared.part.id) {
           // A file has no previous live pose to reconcile.
           pose[track.property] = sampleSymbolTrack(track, from + (to - from) * p, linear);
@@ -135,7 +135,9 @@ function canvasBounds(timeline: Timeline) {
   const stops = timeline.duration ? timeline.stops : [1];
   for (const [index, { start, prepared }] of timeline.bindings.entries()) {
     const poses = stops.map(progress => timeline.sample(progress)[index]!);
-    const rotation = poses[0]!.rotate, turning = poses.some(pose => pose.rotate !== rotation);
+    const first = poses[0]!;
+    if (!timeline.duration && (!first.alpha || !first.opacity)) continue;
+    const rotation = first.rotate, turning = poses.some(pose => pose.rotate !== rotation);
     const angle = (rotation % 360) * Math.PI / 180;
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const xs = poses.map(pose => pose.x), ys = poses.map(pose => pose.y);
