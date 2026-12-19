@@ -11563,19 +11563,33 @@
             }
           },
           "anatomy": {
-            "classification": "unclassified",
+            "classification": "declared",
+            "scope": "motion",
+            "masterSha256": "f33e81a77c088fd89098ba2e5e3cc2ee738ca42f176f8258b375249f7bb52d1a",
+            "pathFingerprintSha256": "2f9b38c5cc57d264dc3f1e2fe5c6757ae38f0b1980ee9506a988dcaf1efc9355",
             "parts": [
               {
+                "id": "incoming-arrow",
+                "role": "control",
                 "pathIndex": 0,
-                "id": "path-1",
-                "role": "unclassified"
+                "anchor": [
+                  0.5,
+                  0.5
+                ],
+                "anchorMeaning": "canvas-center"
               },
               {
-                "pathIndex": 1,
-                "id": "path-2",
-                "role": "unclassified"
+                "id": "cloud-shell",
+                "role": "container",
+                "pathIndex": 1
               }
-            ]
+            ],
+            "gesture": {
+              "law": "direction.nudge",
+              "partId": "incoming-arrow",
+              "direction": "down",
+              "amplitude": 0.75
+            }
           }
         },
         "filled": {
@@ -11594,19 +11608,33 @@
             }
           },
           "anatomy": {
-            "classification": "unclassified",
+            "classification": "declared",
+            "scope": "motion",
+            "masterSha256": "9e8d4b3d7c09f0bc868f1ae37fd707ff953f2c0d74410d364cd1a1769d5f3bb1",
+            "pathFingerprintSha256": "cb8e547f7e4b20d7e8637cb85f9a09601dc507e35acbb765bfd14ae3ff4b6f50",
             "parts": [
               {
+                "id": "incoming-arrow",
+                "role": "control",
                 "pathIndex": 0,
-                "id": "path-1",
-                "role": "unclassified"
+                "anchor": [
+                  0.5,
+                  0.5
+                ],
+                "anchorMeaning": "canvas-center"
               },
               {
-                "pathIndex": 1,
-                "id": "path-2",
-                "role": "unclassified"
+                "id": "cloud-shell",
+                "role": "container",
+                "pathIndex": 1
               }
-            ]
+            ],
+            "gesture": {
+              "law": "direction.nudge",
+              "partId": "incoming-arrow",
+              "direction": "down",
+              "amplitude": 0.75
+            }
           }
         }
       },

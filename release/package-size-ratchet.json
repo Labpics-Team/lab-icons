@@ -10972,10 +10972,10 @@
    ]
   },
   "dist/symbols/cloud-download.js": {
-   "baselineBytes": 66443,
-   "baselineGzipBytes": 21948,
-   "maxBytes": 66443,
-   "maxGzipBytes": 21948,
+   "baselineBytes": 66681,
+   "baselineGzipBytes": 22018,
+   "maxBytes": 66681,
+   "maxGzipBytes": 22018,
    "allowedModules": [],
    "forbiddenNeedles": [
     "sourceMappingURL",
