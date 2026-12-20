@@ -111,10 +111,11 @@ Paint: `{ kind: 'fill' }` либо
 |---|---|---|
 | `layers` | Только `kind` | Отдельные fill/stroke части в порядке массива |
 | `compound` | `fillRule: 'nonzero' \| 'evenodd'` | Один общий fill-контур; только fill части |
-| `mask-subtract` | `basePartIds`, `subtractPartIds` | Base видны, subtract вычитаются luminance mask; fill и stroke |
+| `mask-subtract` | `subtractPartIds` | Вырезы вычитаются из остальных частей общей маски |
 
-В `mask-subtract` каждая часть входит ровно в один список, списки непусты.
-У `compound` отдельная часть имеет `fillRule: null`: её нельзя окрашивать
+Укажите части, которые вырезают краску. В маске нужна хотя бы одна видимая
+часть и один вырез. Прежний явный `basePartIds` сохраняет порядок и должен
+перечислять все оставшиеся части. У `compound` отдельная часть имеет `fillRule: null`: её нельзя окрашивать
 самостоятельно с сохранением общей композиции.
 
 Декоратор: `{ id, kind: 'overlay' | 'knockout' | 'enclosure', partId, targetPartIds }`.

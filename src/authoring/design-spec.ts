@@ -145,10 +145,7 @@ export interface DesignPart {
   readonly morphGroup?: string;
 }
 
-export type DesignComposition =
-  | Readonly<{ kind: 'layers' }>
-  | Readonly<{ kind: 'compound'; fillRule: 'nonzero' | 'evenodd' }>
-  | Readonly<{ kind: 'mask-subtract'; basePartIds: readonly string[]; subtractPartIds: readonly string[] }>;
+export type DesignComposition = GlyphComposition;
 
 export interface DesignDecorator {
   readonly id: string;
@@ -169,12 +166,15 @@ export interface DesignSpec {
   readonly version: 1;
   readonly anchors: readonly DesignAnchor[];
   readonly parts: readonly DesignPart[];
-  readonly composition: DesignComposition;
+  readonly composition: DesignComposition | Readonly<{
+    kind: 'mask-subtract'; subtractPartIds: readonly string[]; basePartIds?: undefined;
+  }>;
   readonly decorators: readonly DesignDecorator[];
   readonly negativeSpace: readonly DesignNegativeSpace[];
 }
 
 interface ParsedDesignSpec extends DesignSpec {
+  readonly composition: DesignComposition;
   readonly negativeSpace: readonly Required<DesignNegativeSpace>[];
 }
 
@@ -527,7 +527,7 @@ function parsePart(value: unknown, index: number): DesignPart {
   return parsed;
 }
 
-function parseComposition(value: unknown): DesignComposition {
+function parseComposition(value: unknown, parts: readonly DesignPart[]): DesignComposition {
   const base = record(value, 'composition');
   const kind = oneOf(base.kind, COMPOSITION_KINDS, 'composition.kind');
   if (kind === 'layers') {
@@ -541,11 +541,15 @@ function parseComposition(value: unknown): DesignComposition {
       fillRule: oneOf(source.fillRule, ['nonzero', 'evenodd'] as const, 'composition.fillRule'),
     };
   }
-  const source = exact(value, 'composition', ['kind', 'basePartIds', 'subtractPartIds']);
+  const source = exact(value, 'composition', ['kind', 'subtractPartIds'], ['basePartIds']);
+  const subtractPartIds = idList(source.subtractPartIds, 'composition.subtractPartIds');
+  const declaredBase = Object.hasOwn(source, 'basePartIds') ? source.basePartIds : undefined;
   return {
     kind,
-    basePartIds: idList(source.basePartIds, 'composition.basePartIds'),
-    subtractPartIds: idList(source.subtractPartIds, 'composition.subtractPartIds'),
+    basePartIds: declaredBase === undefined
+      ? parts.filter(({ id }) => !subtractPartIds.includes(id)).map(({ id }) => id)
+      : idList(declaredBase, 'composition.basePartIds'),
+    subtractPartIds,
   };
 }
 
@@ -610,7 +614,7 @@ function assertConstraintUniqueness(constraints: readonly DesignNegativeSpace[])
   }
 }
 
-function assertReferences(spec: Omit<DesignSpec, 'version'>): void {
+function assertReferences(spec: Omit<ParsedDesignSpec, 'version'>): void {
   const anchorIds = new Set(spec.anchors.map(({ id }) => id));
   const partIds = new Set(spec.parts.map(({ id }) => id));
   const partsById = new Map(spec.parts.map((part) => [part.id, part]));
@@ -635,6 +639,9 @@ function assertReferences(spec: Omit<DesignSpec, 'version'>): void {
     }
     for (const id of composition.basePartIds) requirePart(id, 'composition.basePartIds');
     for (const id of composition.subtractPartIds) requirePart(id, 'composition.subtractPartIds');
+    if (!composition.basePartIds.length) {
+      fail('INVALID_VALUE', 'composition.basePartIds', 'маске нужна хотя бы одна видимая часть');
+    }
     const classified = new Set([...composition.basePartIds, ...composition.subtractPartIds]);
     const missing = [...partIds].filter((id) => !classified.has(id));
     if (missing.length > 0) {
@@ -701,7 +708,7 @@ export function parseDesignSpec(value: unknown): ParsedDesignSpec {
   if (root.version !== 1) fail('UNSUPPORTED_VERSION', 'version', 'поддерживается только version=1');
   const anchors = denseList(root.anchors, 'anchors', 1).map(parseAnchor);
   const parts = denseList(root.parts, 'parts', 1).map(parsePart);
-  const composition = parseComposition(root.composition);
+  const composition = parseComposition(root.composition, parts);
   const decorators = denseList(root.decorators, 'decorators').map(parseDecorator);
   const negativeSpace = denseList(root.negativeSpace, 'negativeSpace').map(parseNegativeSpace);
   assertUniqueIds(anchors, 'anchors');
