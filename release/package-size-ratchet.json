@@ -25,8 +25,8 @@
    ]
   },
   "dist/authoring/design-spec.d.ts": {
-   "baselineBytes": 7567,
-   "baselineGzipBytes": 2132,
+   "baselineBytes": 7604,
+   "baselineGzipBytes": 2152,
    "maxBytes": 7654,
    "maxGzipBytes": 2250,
    "allowedModules": [],
@@ -55,8 +55,8 @@
    ]
   },
   "dist/authoring/index.js": {
-   "baselineBytes": 49685,
-   "baselineGzipBytes": 19306,
+   "baselineBytes": 50264,
+   "baselineGzipBytes": 19640,
    "maxBytes": 70596,
    "maxGzipBytes": 19674,
    "allowedModules": [
@@ -267,8 +267,8 @@
    ]
   },
   "dist/export/lottie.js": {
-   "baselineBytes": 28098,
-   "baselineGzipBytes": 12696,
+   "baselineBytes": 28125,
+   "baselineGzipBytes": 12712,
    "maxBytes": 39655,
    "maxGzipBytes": 14626,
    "allowedModules": [
@@ -7746,8 +7746,8 @@
    ]
   },
   "dist/motion/index.js": {
-   "baselineBytes": 32683,
-   "baselineGzipBytes": 11686,
+   "baselineBytes": 32754,
+   "baselineGzipBytes": 11708,
    "maxBytes": 33051,
    "maxGzipBytes": 11729,
    "allowedModules": [
@@ -7779,8 +7779,8 @@
    ]
   },
   "dist/render/index.d.ts": {
-   "baselineBytes": 3908,
-   "baselineGzipBytes": 1306,
+   "baselineBytes": 3900,
+   "baselineGzipBytes": 1293,
    "maxBytes": 3908,
    "maxGzipBytes": 1306,
    "allowedModules": [],
@@ -7789,8 +7789,8 @@
    ]
   },
   "dist/render/index.js": {
-   "baselineBytes": 6548,
-   "baselineGzipBytes": 2919,
+   "baselineBytes": 6829,
+   "baselineGzipBytes": 3038,
    "maxBytes": 8990,
    "maxGzipBytes": 3277,
    "allowedModules": [

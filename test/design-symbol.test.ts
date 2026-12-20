@@ -87,6 +87,42 @@ function ring(radius = 0.24): DesignSpec {
     decorators: [{ id: 'negative', kind: 'knockout', partId: 'window', targetPartIds: ['shell'] }], negativeSpace: [],
   };
 }
+it('paints meaningful content outside the compass cutout without changing the default mask', () => {
+  const shell = ring(.42);
+  const pin = { id: 'pin', role: 'content', geometry: { kind: 'circle', center: 'center', radius: .06 },
+    paint: { kind: 'fill' } } as const;
+  const parts: DesignSpec['parts'] = [pin, shell.parts[0]!, { ...shell.parts[1]!, anchor: 'center',
+    geometry: { kind: 'ellipse', center: 'center', rx: .22, ry: .12, rotation: -45 } }];
+  const composition = { kind: 'mask-subtract', subtractPartIds: ['window'] } as const;
+  const decorators: DesignSpec['decorators'] = [...shell.decorators,
+    { id: 'pivot', kind: 'overlay', partId: 'pin', targetPartIds: ['shell'] }];
+  const build = (base: DesignSpec['composition'], relations = decorators) => compileDesignSymbol({
+    icon: 'client-compass', master: () => ({ ...shell, parts, composition: base, decorators: relations }),
+    gestures: { orient: { duration: 480, tracks: [{
+      partId: 'window', property: 'rotate', stops: [[0, 0], [1, 69]],
+    }] } },
+  });
+  const explicit = { ...composition, basePartIds: ['shell'] };
+  const compass = build(explicit);
+  const authored = compileDesignSpec({ ...shell, parts, composition: explicit, decorators }, { icon: 'client-compass' });
+  expect(authored.parts.find(part => part.id === 'pin')?.role).toBe('content');
+  const source = build(composition);
+  expect(source).toEqual(build({ ...composition, basePartIds: ['pin', 'shell'] }));
+  expect(() => build(explicit, shell.decorators)).toThrow(expect.objectContaining({ code: 'UNDERDEFINED_CONSTRAINT' }));
+  const [frame, cutout, pivot] = resolveSymbolPose(compass, { variant: 'filled', size: 16, weight: 520 }).paints;
+  expect([frame?.part.id, cutout?.part.id, pivot?.part.id]).toEqual(['shell', 'window', 'pin']);
+  expect(cutout?.part).toMatchObject({ negative: true, layer: frame?.part.layer });
+  expect(pivot?.part.layer).toBeUndefined();
+  expect(resolveSymbolPose(source, { variant: 'filled' }).paints[0]?.part.layer).toBeDefined();
+  const paint = exportLottie(compass, { variant: 'filled', size: 16, weight: 520, gesture: 'orient' });
+  if (!paint.ok) throw new Error(paint.reason.message);
+  expect(paint.animation.layers[0]).toMatchObject({ nm: 'pin', ks: { r: { a: 0, k: 0 } } });
+  expect(paint.animation.assets).toContainEqual(expect.objectContaining({ layers: expect.arrayContaining([
+    expect.objectContaining({ nm: 'window', ks: expect.objectContaining({ r: expect.objectContaining({ a: 1 }) }) }),
+  ]) }));
+  expect(exportCompose(compass, { packageName: 'client.icons' }).file).toBe('ClientCompassSymbol.kt');
+});
+
 it('exports the same named states that web consumers see', () => {
   const idle = compileDesignSymbol({ icon: 'client-ring', master: () => ring() });
   const active = compileDesignSymbol({ icon: 'client-active', master: () => ring(0.3) });
@@ -111,8 +147,9 @@ it('exports the same named states that web consumers see', () => {
 it('keeps negative paint isolated, and distinct client drawings of the same symbol do not collide', () => {
   const icon = 'client-ring';
   const first = compileDesignSymbol({ icon, master: () => ring() });
-  const second = compileDesignSymbol({ icon, master: () => ring(0.25) });
-  const a = renderIcon(first, { size: 32 }), b = renderIcon(second, { size: 32 });
+  const second = compileDesignSymbol({ icon, master: ({ opsz }) => ring(opsz === 16 ? 0.25 : undefined) });
+  expect(renderIcon(first)).toBe(renderIcon(second));
+  const a = renderIcon(first, { size: 16 }), b = renderIcon(second, { size: 16 });
   const mask = (svg: string) => {
     const id = svg.match(/<mask id="([^"]+)"/)![1]!;
     expect(svg).toContain(`url(#${id})`);
@@ -171,6 +208,76 @@ it('keeps the original sharp rectangle while sharing its corners with optical su
   expect(exportLottie(symbol, { variant: 'filled', transition: { from: { opsz: 24 }, to: { opsz: 48 } } }).ok).toBe(true);
   expect(() => compileDesignSymbol({ icon, master: at => at.opsz === 48
     ? { ...tile(at), parts: ring().parts } : tile(at) })).toThrow(/correspondence or paint/);
+});
+
+it('uses a fixed shared pivot and keeps legacy SVG, Lottie and Compose for moving or split pivots', () => {
+  const turn = { duration: 300, tracks: [{ partId: 'shape', property: 'rotate', stops: [[0, 0], [1, 90]] }] } as const;
+  const build = (pivot: 'fixed' | 'moving' | 'split' | 'default') => compileDesignSymbol({ icon: 'client-turn', gestures: { turn }, master: at => {
+    const source = line(at);
+    const anchors = pivot === 'moving' ? source.anchors : line({ ...at, opsz: 24 }).anchors;
+    return { ...source, anchors, composition: { kind: 'compound', fillRule: 'nonzero' }, parts: [
+      { id: 'stem', role: 'body', ...(pivot !== 'default' && { anchor: 'pivot' }),
+        geometry: { kind: 'capsule', from: 'center', to: 'end', radius: .04 }, paint: { kind: 'fill' } },
+      { id: 'tip', role: 'content', ...(pivot !== 'default' && { anchor: pivot === 'split' && at.opsz === 48 ? 'center' : 'pivot' }),
+        geometry: { kind: 'circle', center: 'end', radius: .055 }, paint: { kind: 'fill' } },
+    ] };
+  } });
+  const shared = build('fixed'), defaultPivot = build('default');
+  const position = { size: 16, opsz: 20, weight: 500 };
+  const options = { ...position, gesture: 'turn' };
+  const compose = { packageName: 'client.icons' };
+  const oldSvg = renderIcon(defaultPivot, position);
+  const oldClip = exportLottie(defaultPivot, options);
+  if (!oldClip.ok) throw new Error(oldClip.reason.message);
+  const oldNative = exportCompose(defaultPivot, compose);
+  for (const fallback of [build('moving'), build('split')]) {
+    expect(resolveSymbolPose(fallback, position).paints[0]?.anchor).toEqual([12, 12]);
+    expect(renderIcon(fallback, position)).toBe(oldSvg);
+    expect(exportLottie(fallback, options)).toEqual(oldClip);
+    expect(exportCompose(fallback, compose)).toEqual(oldNative);
+  }
+
+  const x = 24 * (.55 + 8 / 400);
+  expect(resolveSymbolPose(shared, position).paints[0]?.anchor).toEqual([expect.closeTo(x, 9), 12]);
+  expect(renderIcon(shared, position)).toBe(oldSvg);
+  const result = exportLottie(shared, options);
+  if (!result.ok) throw new Error(result.reason.message);
+  expect(result.animation.layers.find(layer => layer.nm === 'shape')?.ks).toMatchObject({
+    a: { k: [expect.closeTo(x, 9), 12, 0] },
+  });
+  const native = exportCompose(shared, compose);
+  expect(native.file).toBe(oldNative.file);
+  expect(native.source).not.toBe(oldNative.source);
+});
+
+it('paints and moves a compound of equal rounded strokes as one shape', () => {
+  const master = ({ weight, opsz }: Position, mixed = false): DesignSpec => {
+    const source = line({ variant: 'outline', weight, opsz });
+    const width = .06 + (weight - 400) / 10000;
+    return { ...source, composition: { kind: 'compound', fillRule: 'nonzero' }, parts: [
+      { id: 'shaft', role: 'control', anchor: 'center', geometry: { kind: 'arc', center: 'center',
+        radius: .26, startAngle: 30, endAngle: 270, direction: 'cw' }, paint: { kind: 'stroke', width } },
+      { id: 'tip', role: 'control', anchor: 'center', geometry: { kind: 'line', from: 'center', to: 'end' },
+        paint: { kind: 'stroke', width: mixed ? width + .01 : width } },
+    ] };
+  };
+  const make = (duration: number) => compileDesignSymbol({ icon: 'client-cycle', master: at => master(at),
+    gestures: { cycle: { duration, tracks: [{ partId: 'shape', property: 'rotate', stops: [[0, 0], [1, 360]] }] } } });
+  const first = make(900), edit = make(620);
+  const position = { size: 16, weight: 500, opsz: 20 };
+  const svg = renderIcon(first, position);
+  expect(svg.match(/<path /g)).toHaveLength(1);
+  expect(renderIcon(edit, position)).toBe(svg);
+  expect(edit.data).toEqual(first.data);
+  const [ink] = resolveSymbolPose(edit, position).paints;
+  expect(ink).toMatchObject({ part: { id: 'shape' }, strokeWidth: expect.closeTo(1.68, 9) });
+  const clip = exportLottie(edit, { ...position, gesture: 'cycle', color: '#12121380' });
+  if (!clip.ok) throw new Error(clip.reason.message);
+  expect(clip.animation.meta.labIcons.durationMs).toBe(620);
+  expect(clip.animation.layers).toHaveLength(1);
+  expect(exportCompose(edit, { packageName: 'client.icons' }).file).toBe('ClientCycleSymbol.kt');
+  expect(() => compileDesignSymbol({ icon: 'client-cycle', master: at => master(at, true) }))
+    .toThrow(expect.objectContaining({ code: 'UNSUPPORTED_COMPOSITION' }));
 });
 
 function opticalBar(

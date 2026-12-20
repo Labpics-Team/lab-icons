@@ -2,7 +2,15 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { dirname, join, resolve, sep } from 'node:path';
 import { createHash } from 'node:crypto';
 import { authorIconNames, authorMasterVersion, loadAuthorBaseline } from './author-baseline.js';
-import { loadSymbolSource, SYMBOL_VARIANTS, verifySymbolComponents, writeSymbolSourceProjections } from './symbol-source.js';
+import { loadSymbolSource, projectAuthorBaseline, SYMBOL_VARIANTS, verifySymbolComponents, writeSymbolSourceProjections } from './symbol-source.js';
+import { authorPathEntries } from '../../src/core/icon-geometry.js';
+
+// Intake has already validated SVG path syntax. Only collapse separator spelling;
+// comparing Numbers instead would hide some changes to coordinate literals.
+function samePathSyntax(before, after) {
+  const paths = svg => authorPathEntries(svg).map(({ d, fillRule }) => [d.replace(/[,\t\n\r ]+/g, ' '), fillRule]);
+  return JSON.stringify(paths(before)) === JSON.stringify(paths(after));
+}
 
 /** Import a read-only Figma capture. Serialization-only changes keep the old master.
  * Unchanged ordered paths and fill rules retain their capture version and author bindings.
@@ -17,28 +25,39 @@ export function syncFigmaSource({ root, captureRoot, manifest, write = false }) 
   // Validates receipts, normalized source and path fingerprints before writing anything.
   const captured = loadAuthorBaseline(captureRoot, { manifest });
   const next = structuredClone(source), changes = [], staged = new Map();
-  for (const id of names) for (const variant of SYMBOL_VARIANTS) {
-    const previous = source.symbols[id].variants[variant];
-    const incoming = manifest.icons[id][variant];
-    const sourceShape = captured.icons[id][variant];
-    if (previous.provenance.normalizedSource.pathFingerprintSha256 === sourceShape.author.pathFingerprintSha256) {
-      next.symbols[id].variants[variant].provenance.version = authorMasterVersion(previous.provenance, source.capture.source);
-      continue;
+  for (const id of names) {
+    const symbol = source.symbols[id];
+    let retained;
+    for (const variant of SYMBOL_VARIANTS) {
+      const previous = symbol.variants[variant];
+      const incoming = manifest.icons[id][variant];
+      const sourceShape = captured.icons[id][variant];
+      let unchanged = previous.provenance.normalizedSource.pathFingerprintSha256 === sourceShape.author.pathFingerprintSha256;
+      if (!unchanged) {
+        retained ??= loadAuthorBaseline(root, {
+          manifest: projectAuthorBaseline({ ...source, symbols: { [id]: symbol } }),
+        }).icons[id];
+        unchanged = samePathSyntax(retained[variant].normalizedSvg, sourceShape.normalizedSvg);
+      }
+      if (unchanged) {
+        next.symbols[id].variants[variant].provenance.version = authorMasterVersion(previous.provenance, source.capture.source);
+        continue;
+      }
+      if (symbol.opticalMaster) {
+        throw new Error(`Figma sync: changed ${id}/${variant} requires review of its optical masters before import`);
+      }
+      const destination = resolve(root, incoming.master);
+      if (!destination.startsWith(`${resolve(root)}${sep}`)) throw new Error('Figma sync: master path escapes repository');
+      const bytes = Buffer.from(sourceShape.rawSvg);
+      if (existsSync(destination) && !readFileSync(destination).equals(bytes)) throw new Error(`Figma sync: immutable master would be overwritten: ${incoming.master}`);
+      const anatomy = {
+        classification: 'unclassified',
+        parts: sourceShape.sourceContract.parts.map((part, pathIndex) => ({ pathIndex, id: `path-${pathIndex + 1}`, role: 'unclassified' })),
+      };
+      next.symbols[id].variants[variant] = { provenance: { ...incoming, style: previous.provenance.style }, anatomy };
+      changes.push({ id, variant, geometryChanged: true, master: incoming.master });
+      staged.set(destination, bytes);
     }
-    if (source.symbols[id].opticalMaster) {
-      throw new Error(`Figma sync: changed ${id}/${variant} requires review of its optical masters before import`);
-    }
-    const destination = resolve(root, incoming.master);
-    if (!destination.startsWith(`${resolve(root)}${sep}`)) throw new Error('Figma sync: master path escapes repository');
-    const bytes = Buffer.from(sourceShape.rawSvg);
-    if (existsSync(destination) && !readFileSync(destination).equals(bytes)) throw new Error(`Figma sync: immutable master would be overwritten: ${incoming.master}`);
-    const anatomy = {
-      classification: 'unclassified',
-      parts: sourceShape.sourceContract.parts.map((part, pathIndex) => ({ pathIndex, id: `path-${pathIndex + 1}`, role: 'unclassified' })),
-    };
-    next.symbols[id].variants[variant] = { provenance: { ...incoming, style: previous.provenance.style }, anatomy };
-    changes.push({ id, variant, geometryChanged: true, master: incoming.master });
-    staged.set(destination, bytes);
   }
   const { icons: _icons, counts: _counts, ...capture } = manifest;
   next.capture = capture;

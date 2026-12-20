@@ -414,18 +414,29 @@ export function validateRepoContract({
         'package.json: verify обязан проверять catalog drift до typecheck/build, иначе build скроет stale projection',
       );
     }
-    if (commands.filter((command) => command === 'pnpm build').length !== 1) {
-      errors.push('package.json: verify обязан ровно один раз вызывать канонический pnpm build');
+    const verifyPackage = pkg.scripts['verify:package'];
+    const packageCommands = typeof verifyPackage === 'string'
+      ? verifyPackage.split('&&').map((command) => command.trim())
+      : [];
+    const verifyCommands = [...commands, ...packageCommands];
+    const artifactCheck = 'node scripts/check-package-artifact.js';
+    if (
+      commands.filter((command) => command === 'pnpm verify:package').length !== 1 ||
+      packageCommands[0] !== `${artifactCheck} --keep-build` ||
+      verifyCommands.filter((command) => command.startsWith(artifactCheck)).length !== 1
+    ) {
+      errors.push('package.json: verify использует один clean package build для installed и source проверок');
     }
     for (const bypass of [
+      'pnpm build',
       'node scripts/build.js',
       'node scripts/build-anatomy.js',
       'pnpm build:static',
       'pnpm build:catalog',
       'pnpm build:ir',
     ]) {
-      if (commands.includes(bypass)) {
-        errors.push(`package.json: verify обходит канонический build через «${bypass}»`);
+      if (verifyCommands.includes(bypass)) {
+        errors.push(`package.json: verify повторно или отдельно строит dist через «${bypass}»`);
       }
     }
   }

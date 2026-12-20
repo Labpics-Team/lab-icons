@@ -9,6 +9,7 @@
 - [Собрать и открыть каталог](catalog.md)
 - [Compose](../native/compose/README.md)
 - [Экспорт в Lottie](lottie.md)
+- [Показать подтверждение](confirmation.md)
 - [Смена статуса внутри круга](status-circle.md)
 - [Микрофон и видимость](source-states.md)
 - [Ширина микрофона](prepared-body-width.md)
@@ -36,5 +37,3 @@
 - [Грамматика](grammar.md)
 - [Жизненный цикл](lifecycle.md)
 - [Параметрическая модель и CSS](parametric-vs-css.md)
-
-- [Состояние подтверждения](confirmation.md)

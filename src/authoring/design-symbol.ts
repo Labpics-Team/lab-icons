@@ -1,4 +1,4 @@
-import { compileDesignSpec, deepFreeze, DesignSpecError, type DesignSpec, type DesignSpecGlyph } from './design-spec.js';
+import { compileDesignSpec, deepFreeze, designMaskIncludes, DesignSpecError, type DesignSpec, type DesignSpecGlyph } from './design-spec.js';
 import { sha256Hex } from '../ir/sha256.js';
 import { compileOpticalGrid, opticalScalar, type OpticalSourcePath } from '../core/optical-compile.js';
 // @ts-expect-error The same exact geometry utilities are used by DesignSpec and offline compilation.
@@ -155,27 +155,36 @@ function compileVariant(options: DesignSymbolOptions, axes: OpticalAxes, variant
     const parts = paths.map((path, i) => rounded[i] && glyph.parts[i]!.topologySignature === 'MLLLZ'
       ? { ...path, d: cubicPathData(glyph.parts[i]!.d, span, true) as string } : path);
     return { weight, opsz, paths: composition.kind === 'compound'
-      ? [{ d: parts.map(part => part.d).join(''), fillRule: composition.fillRule }] : parts };
+      ? [{ ...parts[0]!, d: parts.map(part => part.d).join(''), fillRule: composition.fillRule }] : parts };
   });
   let paths: readonly OpticalPath[];
   try { paths = compileOpticalGrid({ axes, source: masters[4]!.paths, masters }).paths; }
   catch (error) { throw new DesignSpecError('INVALID_VALUE', variant, error instanceof Error ? error.message : String(error)); }
   // Cutouts define the shared coverage. Within one polarity there is no paint order.
-  const identity = (geometry: unknown) => sha256Hex(JSON.stringify([options.icon, variant, axes, geometry]));
+  // States may have different source names and still share authored paint.
+  const identity = (geometry: unknown) => sha256Hex(JSON.stringify([variant, axes, geometry]));
   const authored = source.glyph.parts;
   const cutouts = composition.kind === 'mask-subtract' ? composition.subtractPartIds : undefined;
   const layer = cutouts && identity(cutouts.slice().sort().map(id => [id, paths[authored.findIndex(part => part.id === id)]]));
+  const compoundPivot = (): readonly [number, number] => {
+    const [x, y] = authored[0]!.anchor;
+    return grid.every(({ glyph }) => glyph.parts.every(({ anchor, anchorSource }) =>
+      anchorSource === 'declared' && anchor[0] === x && anchor[1] === y))
+      ? [x * span, y * span] : [12, 12];
+  };
   const parts: readonly SymbolPart[] = composition.kind === 'compound'
-    ? [{ id: 'shape', key: identity(paths[0]), pathIndex: 0, anchor: [12, 12] }]
-    : authored.map((part, pathIndex) => {
+    ? [{ id: 'shape', key: identity(paths[0]), pathIndex: 0, anchor: compoundPivot() }]
+    : authored.map((part, pathIndex): SymbolPart => {
       const anchor = (dim: 0 | 1) => opticalScalar(part.anchor[dim] * span, (w, o) => grid[w * 3 + o]!.glyph.parts[pathIndex]!.anchor[dim] * span);
       const opticalAnchor = [anchor(0), anchor(1)] as const;
       const flatStroke = strokeProjection(grid.map(item => item.ink.get(part.id)!.direction));
-      return { id: part.id, key: identity([layer, part.id, paths[pathIndex]]), pathIndex, anchor: [opticalAnchor[0].base, opticalAnchor[1].base],
+      const coverage = designMaskIncludes(composition, part.id) ? layer : undefined;
+      return { id: part.id, key: identity([coverage, part.id, paths[pathIndex]]), pathIndex, anchor: [opticalAnchor[0].base, opticalAnchor[1].base],
         ...(opticalAnchor.some(value => value.terms.length) && { opticalAnchor }),
         ...(flatStroke.some(value => value !== 1) && { flatStroke }),
-        ...(layer && { layer, negative: cutouts!.includes(part.id) }) };
-    });
+        ...(coverage && { layer: coverage, negative: cutouts!.includes(part.id) }) };
+    // Independent overlays paint after the shared coverage, as in the authored SVG.
+    }).sort((a, b) => Number(!!b.layer) - Number(!!a.layer));
   const semantic: SymbolVariantSemantics = { paintAtRest: true, parts, effects: compileGestures(options.gestures, variant, parts) };
   return { svg: source.glyph.svg, paths, semantic };
 }

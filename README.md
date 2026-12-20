@@ -10,24 +10,21 @@
 
 Откройте нужную иконку и нажмите **Download raw file**.
 
-## Начало работы
+## Подключить
+
+[Установка из npm и примеры опубликованного пакета](https://www.npmjs.com/package/@labpics/icons).
+
+Закреплённая Git-поставка с оптикой и движением:
 
 ```sh
-pnpm add @labpics/icons
+pnpm add github:Labpics-Team/lab-icons#v0.5.0-dist
 ```
 
-- [Вставить SVG и настроить размер, цвет и толщину линий](https://github.com/Labpics-Team/lab-icons/blob/main/docs/render-symbols.md)
-- [Подключить иконки в Compose](https://github.com/Labpics-Team/lab-icons/blob/main/native/compose/README.md)
-- [Требования к среде разработки](https://github.com/Labpics-Team/lab-icons/blob/main/docs/package.md#среда-разработки)
-- [Справка по прежнему API glyph](https://github.com/Labpics-Team/lab-icons/blob/main/docs/symbol-modules.md)
+- [SVG и оптика](https://github.com/Labpics-Team/lab-icons/blob/v0.5.0-dist/docs/render-symbols.md)
+- [Состояния и жесты](https://github.com/Labpics-Team/lab-icons/blob/v0.5.0-dist/docs/symbol-motion.md)
+- [Экспорт Lottie](https://github.com/Labpics-Team/lab-icons/blob/v0.5.0-dist/docs/lottie.md)
 
-## Состояния и движение
-
-Если иконка меняется вместе с состоянием кнопки, подключите
-`@labpics/motion`. При повторном нажатии переход продолжится
-с того места, где его прервали.
-
-[Смена состояния и жесты](https://github.com/Labpics-Team/lab-icons/blob/main/docs/symbol-motion.md) · [Экспорт анимации](https://github.com/Labpics-Team/lab-icons/blob/main/docs/lottie.md)
+[Подключить иконки в Compose](https://github.com/Labpics-Team/lab-icons/blob/main/native/compose/README.md#подключение).
 
 ## Работа с исходниками
 

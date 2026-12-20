@@ -70,7 +70,10 @@ for(const phase of [0,.5,1]) {
 assert(totals[0]>totals[1]&&totals[1]>totals[2],'draw did not gradually cut the authored hole');
 const replay=fixture.effect('draw',{duration:1000}); replay.pause(); replay.seek(500);
 const counter=fixture.element.querySelector('[data-part="confirmation-mark"]');
-const guide=fixture.element.querySelector('[id^="lab-icon-draw"] path');
+const counterMask = counter?.getAttribute('mask');
+const drawMask = [...fixture.element.querySelectorAll('mask')].find(mask => 'url(#' + mask.id + ')' === counterMask);
+const guide = drawMask?.querySelector('path[stroke-dashoffset]');
+assert(guide, 'negative draw must reference its guide');
 assert(guide.getAttribute('stroke-dashoffset')==='0.5','negative draw replay lost phase');
 const reverse=fixture.effect('draw',{to:0,duration:1000}); reverse.pause(); reverse.seek(500);
 assert(guide.getAttribute('stroke-dashoffset')==='0.75','negative draw reverse jumped');

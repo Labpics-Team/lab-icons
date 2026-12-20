@@ -1,13 +1,8 @@
-import { parseDocumentation } from './docs-markdown.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-/** Исполняется первый самостоятельный пример из публичного tutorial. */
-export function authoringTutorialExample(document) {
-  const [code] = parseDocumentation(document).examples;
-  if (!code || !code.includes("from '@labpics/icons/authoring'") ||
-      !/\bexport\s+function\s+beaconMaster\(/.test(code) || !/\bcompileDesignSymbol\(/.test(code)) {
-    throw new Error('authoring consumer: tutorial не содержит самостоятельного public compile примера');
-  }
-  return code;
+export function readAuthoringExample(root) {
+  return readFileSync(join(root, 'docs/beacon.mjs'), 'utf8');
 }
 
 /** Neutral master for the installed SVG smoke. */
@@ -32,7 +27,7 @@ export const kotlin = [exportCompose(family, { packageName, name: 'focus-beacon'
 /** The regular tutorial symbol changes only its signal, not the frame masking it. */
 export function authoringTransitionSource(example) {
   return `${example}
-const signalled = compileDesignSymbol({ icon: beacon.id, master(at) {
+const signalled = compileDesignSymbol({ icon: 'focus-beacon-attention', master(at) {
   const spec = beaconMaster(at);
   return { ...spec, parts: [...spec.parts].reverse(),
     anchors: spec.anchors.map(anchor => anchor.id === 'signal' ? { ...anchor, angle: 45, distance: .10 } : anchor) };

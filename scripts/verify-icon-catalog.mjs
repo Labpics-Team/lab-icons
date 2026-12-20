@@ -185,6 +185,51 @@ try {
       finally { URL.revokeObjectURL(url); }
     }, result.outputFiles[0].text);
   }
+  await page.goto(`${base}/?icon=cloud-checkmark`);
+  await ready();
+  const filter = page.locator('#filter');
+  for (const [id, scope] of [['cloud-checkmark', 'all'], ['volume-middle', 'states'], ['checkmark-circle', 'states']]) {
+    const tile = page.getByRole('button', { name: id, exact: true });
+    await page.locator('#search').fill(id);
+    await filter.selectOption(scope);
+    await tile.click(); await ready();
+    await filter.selectOption('motion');
+    for (const variant of ['outline', 'filled', 'outline']) {
+      await page.locator(`[data-variant="${variant}"]`).click();
+      const hasGesture = await page.locator('#animation option').evaluateAll(options =>
+        options.some(option => option.value && option.value !== 'transition'));
+      assert.equal(await tile.count(), Number(hasGesture), `${id} in ${variant}: Motion must match the gestures offered`);
+      assert.equal(await page.locator('#symbol-name').textContent(), id, 'Changing the filter must not replace the chosen symbol');
+      if (hasGesture) assert.equal(await tile.getAttribute('aria-pressed'), 'true');
+    }
+    await filter.selectOption(scope);
+    assert.equal(await tile.getAttribute('aria-pressed'), 'true', 'The selection must survive returning to all or related states');
+  }
+  await page.locator('[data-variant="filled"]').click();
+  await change('size', 16);
+  await change('weight', 520);
+  await change('color', '#236653');
+  await page.locator('#animation').selectOption('draw');
+  const filledPreview = page.locator('#stage svg');
+  const firstFrame = (await download('svg')).bytes;
+  const intact = await filledPreview.screenshot();
+  await change('progress', .437);
+  const partial = await filledPreview.screenshot();
+  const partGeometry = await geometry();
+  await change('color', '#e9ecf5');
+  await filledPreview.screenshot();
+  await change('color', '#236653');
+  assert.equal(await geometry(), partGeometry, 'Recoloring must keep the actual draw phase');
+  assert((await filledPreview.screenshot()).equals(partial), 'Repainting the live preview must not change its partial cutout');
+  await change('progress', 1);
+  assert(!partial.equals(intact) && !partial.equals(await filledPreview.screenshot()),
+    'The preview must already show a partial cutout, not just its start or end');
+  await change('progress', 0);
+  assert.deepEqual((await download('svg')).bytes, firstFrame,
+    'Selecting a gesture must show its first frame without scrubbing');
+  await page.locator('#animation').selectOption('');
+  assert.notDeepEqual((await download('svg')).bytes, firstFrame, 'Clearing motion restores the complete static icon');
+
   await page.goto(`${base}/?icon=time`);
   await ready();
   await page.evaluate(() => document.fonts.ready);
@@ -512,6 +557,6 @@ try {
   assert.deepEqual(await playbackTransition(false), opticsFirst,
     'Styling after choosing Play → Pause must keep the same fitted endpoints in preview, copied example and downloaded Lottie');
   assert.deepEqual(errors, []); assert.deepEqual(failed, []);
-  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'authored timing across preview, copied example and downloads', 'styling preserves both semantic transition endpoints', 'optics preserve the chosen export mode', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'portable SVG snapshots', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
+  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'partial cutout survives theme repaint', 'authored timing across preview, copied example and downloads', 'styling preserves both semantic transition endpoints', 'optics preserve the chosen export mode', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'portable SVG snapshots', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
   console.log('Catalog: 330 symbols, rendered Geist, working copy, playback, SVG/Lottie/dotLottie downloads, mobile focus and async close');
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }

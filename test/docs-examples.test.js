@@ -33,8 +33,8 @@ describe('Подключение иконок', () => {
   });
 
   it('исполняет новый символ из инструкции без регистрации в каталоге', () => {
-    const [source] = javascriptExamples(readFileSync(new URL('../docs/authoring.md', import.meta.url), 'utf8'));
-    const result = runExample(source + `
+    const result = runExample(`
+      import { beacon, createBeacon } from './docs/beacon.mjs';
       import assert from 'node:assert/strict';
       import { renderIcon } from '@labpics/icons/render';
       import { exportLottie, packDotLottie } from '@labpics/icons/lottie';

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DesignSpecError,
+  compileDesignSpec,
+  type DesignSpec,
   designSpecContract,
   lowerDesignSpec,
   parseDesignSpec,
@@ -140,11 +142,25 @@ describe('DesignSpec v1', () => {
   });
 
   it('понимает закрытую конструктивную грамматику и детерминированно lowers в recipe IR', () => {
-    const parsed = parseDesignSpec(legalSpec());
+    const exact = legalSpec();
+    const authored = {
+      ...exact, negativeSpace: exact.negativeSpace.map(({ measurement: _, ...clearance }) => clearance),
+    } satisfies DesignSpec;
+    const parsed = parseDesignSpec(exact);
+    const roundtrip = parseDesignSpec(JSON.parse(JSON.stringify(authored)));
     const first = lowerDesignSpec(parsed);
-    const second = lowerDesignSpec(parseDesignSpec(JSON.parse(JSON.stringify(legalSpec()))));
+    const second = lowerDesignSpec(roundtrip);
 
+    expect(roundtrip).toEqual(parsed);
+    const forwarded = {
+      ...authored, negativeSpace: authored.negativeSpace.map(clearance => ({ ...clearance, measurement: undefined })),
+    };
+    expect(parseDesignSpec(forwarded)).toEqual(parsed);
+    const invalid = { ...authored, negativeSpace: [{ ...authored.negativeSpace[0], measurement: null }] };
+    expectCode(() => parseDesignSpec(invalid), 'INVALID_VALUE');
     expect(first).toEqual(second);
+    expect(compileDesignSpec(authored, { icon: 'client-beacon' }))
+      .toEqual(compileDesignSpec(exact, { icon: 'client-beacon' }));
     expect(Object.isFrozen(first)).toBe(true);
     expect(first.kind).toBe('design-spec');
     expect(first.parts.map(({ id }) => id)).toEqual([
@@ -289,10 +305,19 @@ describe('DesignSpec v1', () => {
     expectCode(() => parseDesignSpec(falseOverlay), 'CONTRADICTORY_CONSTRAINT');
   });
 
-  it('mask-subtract обязан классифицировать каждую часть ровно один раз', () => {
-    const omitted: any = legalSpec();
-    omitted.composition.basePartIds = omitted.composition.basePartIds.filter((id: string) => id !== 'residual');
-    expectCode(() => parseDesignSpec(omitted), 'UNDERDEFINED_CONSTRAINT');
+  it('выводит базу маски из частей, сохраняя прежний явный порядок и проверку ссылок', () => {
+    const explicit = legalSpec();
+    const composition = { kind: 'mask-subtract', subtractPartIds: ['circle'] } as const;
+    const inferred = { ...explicit, composition } satisfies DesignSpec;
+    const sameOrder = { ...inferred, composition: { ...composition,
+      basePartIds: ['ellipse', 'line', 'arc', 'capsule', 'rect', 'residual'] } };
+    expect(compileDesignSpec(inferred, { icon: 'client-mark' })).toEqual(compileDesignSpec(sameOrder, { icon: 'client-mark' }));
+    expect(parseDesignSpec(explicit).composition).toEqual(explicit.composition);
+    const incomplete = { ...explicit, composition: { ...composition, basePartIds: ['rect'] } };
+    expectCode(() => parseDesignSpec(incomplete), 'UNDERDEFINED_CONSTRAINT');
+    expectCode(() => parseDesignSpec({ ...inferred, composition: { ...composition, subtractPartIds: ['missing'] } }), 'UNKNOWN_REFERENCE');
+    expectCode(() => parseDesignSpec({ ...inferred, composition: { ...composition,
+      subtractPartIds: explicit.parts.map(part => part.id) } }), 'INVALID_VALUE');
   });
 
   it('residual curve не принимает control points и отказывает вне declared domain', () => {

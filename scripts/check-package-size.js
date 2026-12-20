@@ -187,6 +187,7 @@ export function measureArtifact(source) {
 
 export function checkPackageSize({ root = ROOT } = {}) {
   const errors = [];
+  const factualDrift = [];
   const measurements = {};
   let ratchet;
   try {
@@ -197,6 +198,7 @@ export function checkPackageSize({ root = ROOT } = {}) {
     return {
       errors: [`release/package-size-ratchet.json невалиден (${error.message})`],
       measurements,
+      factualOnly: false,
     };
   }
   let releaseFiles = null;
@@ -224,12 +226,12 @@ export function checkPackageSize({ root = ROOT } = {}) {
     const measured = measureArtifact(source);
     measurements[file] = measured;
     if (measured.bytes !== limits.baselineBytes) {
-      errors.push(
+      factualDrift.push(
         `${file}: ${measured.bytes} B != factual baselineBytes ${limits.baselineBytes} B`,
       );
     }
     if (measured.gzipBytes !== limits.baselineGzipBytes) {
-      errors.push(
+      factualDrift.push(
         `${file}: ${measured.gzipBytes} B gzip != factual baselineGzipBytes ` +
           `${limits.baselineGzipBytes} B gzip`,
       );
@@ -263,15 +265,27 @@ export function checkPackageSize({ root = ROOT } = {}) {
       }
     }
   }
-  return { errors, measurements };
+  return {
+    errors: [...errors, ...factualDrift],
+    measurements,
+    factualOnly: errors.length === 0 && factualDrift.length > 0,
+  };
+}
+
+export function printSizeFailure(check, { errors, factualOnly }) {
+  console.error(`${check}: HARD — ${errors.length} нарушений:`);
+  for (const error of errors) console.error(`  - ${error}`);
+  if (factualOnly) {
+    console.error('Пересчитать фактические размеры из актуального dist с проверкой действующих лимитов:');
+    console.error('  node scripts/measure-platform-artifacts.mjs --update');
+  }
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const result = checkPackageSize();
   if (result.errors.length > 0) {
-    console.error(`check-package-size: HARD — ${result.errors.length} нарушений:`);
-    for (const error of result.errors) console.error(`  - ${error}`);
+    printSizeFailure('check-package-size', result);
     process.exitCode = 1;
   } else {
     const report = Object.entries(result.measurements)

@@ -137,7 +137,8 @@ function fixture({ packagePatch = {}, filesPatch = {}, existingPatch = {} } = {}
       'build:ir': 'node scripts/build-ir.mjs',
       'check:repo-contract': 'node scripts/check-repo-contract.js',
       prepack: 'pnpm build',
-      verify: 'node scripts/check-repo-contract.js && node scripts/check-catalog.js && pnpm build',
+      verify: 'node scripts/check-repo-contract.js && node scripts/check-catalog.js && pnpm verify:package',
+      'verify:package': 'node scripts/check-package-artifact.js --keep-build',
     },
     ...packagePatch,
   };
@@ -539,8 +540,16 @@ jobs:
     });
     expect(errors.some((error) => error.includes('build обязан'))).toBe(true);
     expect(errors.some((error) => error.includes('prepack обязан'))).toBe(true);
-    expect(errors).toContain('package.json: verify обязан ровно один раз вызывать канонический pnpm build');
-    expect(errors).toContain('package.json: verify обходит канонический build через «node scripts/build.js»');
+    expect(errors).toContain('package.json: verify использует один clean package build для installed и source проверок');
+    expect(errors).toContain('package.json: verify повторно или отдельно строит dist через «node scripts/build.js»');
+  });
+
+  it('отклоняет старый второй pnpm build, даже если clean package smoke остаётся', () => {
+    const pkg = JSON.parse(readSource('package.json'));
+    pkg.scripts.verify = pkg.scripts.verify.replace('pnpm verify:package', 'pnpm build && pnpm verify:package');
+    expect(fixture({ packagePatch: { scripts: pkg.scripts } })).toContain(
+      'package.json: verify повторно или отдельно строит dist через «pnpm build»',
+    );
   });
 
   it('кусается, если build успевает перезаписать stale catalog до drift-check', () => {
@@ -553,7 +562,8 @@ jobs:
           'build:ir': 'node scripts/build-ir.mjs',
           'check:repo-contract': 'node scripts/check-repo-contract.js',
           prepack: 'pnpm build',
-          verify: 'node scripts/check-repo-contract.js && pnpm build && node scripts/check-catalog.js',
+          verify: 'node scripts/check-repo-contract.js && pnpm verify:package && node scripts/check-catalog.js',
+          'verify:package': 'node scripts/check-package-artifact.js --keep-build',
         },
       },
     });

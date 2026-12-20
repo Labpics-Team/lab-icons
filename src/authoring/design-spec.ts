@@ -65,8 +65,12 @@ const ANCHOR_KINDS = ['canvas', 'midpoint', 'polar', 'project'] as const;
 const COMPOSITION_KINDS = ['layers', 'compound', 'mask-subtract'] as const;
 const DECORATOR_KINDS = ['overlay', 'knockout', 'enclosure'] as const;
 const NEGATIVE_SPACE_KINDS = ['exterior-margin', 'gap'] as const;
+const NEGATIVE_SPACE_MEASUREMENT = {
+  'exterior-margin': 'ink-bounds-to-canvas',
+  gap: 'axis-aligned-group-bounds-separation',
+} as const satisfies Record<(typeof NEGATIVE_SPACE_KINDS)[number], string>;
 const NEGATIVE_SPACE_MEASUREMENTS = [
-  'ink-bounds-to-canvas', 'axis-aligned-group-bounds-separation',
+  NEGATIVE_SPACE_MEASUREMENT['exterior-margin'], NEGATIVE_SPACE_MEASUREMENT.gap,
 ] as const;
 
 /** @internal */
@@ -111,7 +115,6 @@ export const designSpecContract = deepFreeze({
 type CanvasAnchorName = keyof typeof CANVAS_ANCHORS;
 type PartRole = (typeof PART_ROLES)[number];
 type DesignNegativeSpaceKind = (typeof NEGATIVE_SPACE_KINDS)[number];
-type DesignNegativeSpaceMeasurement = (typeof NEGATIVE_SPACE_MEASUREMENTS)[number];
 
 export type DesignAnchor =
   | Readonly<{ id: string; kind: 'canvas'; at: CanvasAnchorName }>
@@ -142,10 +145,7 @@ export interface DesignPart {
   readonly morphGroup?: string;
 }
 
-export type DesignComposition =
-  | Readonly<{ kind: 'layers' }>
-  | Readonly<{ kind: 'compound'; fillRule: 'nonzero' | 'evenodd' }>
-  | Readonly<{ kind: 'mask-subtract'; basePartIds: readonly string[]; subtractPartIds: readonly string[] }>;
+export type DesignComposition = GlyphComposition;
 
 export interface DesignDecorator {
   readonly id: string;
@@ -159,16 +159,23 @@ export interface DesignNegativeSpace {
   readonly kind: DesignNegativeSpaceKind;
   readonly minimum: number;
   readonly participants: readonly string[];
-  readonly measurement: DesignNegativeSpaceMeasurement;
+  readonly measurement?: (typeof NEGATIVE_SPACE_MEASUREMENTS)[number];
 }
 
 export interface DesignSpec {
   readonly version: 1;
   readonly anchors: readonly DesignAnchor[];
   readonly parts: readonly DesignPart[];
-  readonly composition: DesignComposition;
+  readonly composition: DesignComposition | Readonly<{
+    kind: 'mask-subtract'; subtractPartIds: readonly string[]; basePartIds?: undefined;
+  }>;
   readonly decorators: readonly DesignDecorator[];
   readonly negativeSpace: readonly DesignNegativeSpace[];
+}
+
+interface ParsedDesignSpec extends DesignSpec {
+  readonly composition: DesignComposition;
+  readonly negativeSpace: readonly Required<DesignNegativeSpace>[];
 }
 
 export interface LoweredDesignSpec extends RecipeResult {
@@ -520,7 +527,7 @@ function parsePart(value: unknown, index: number): DesignPart {
   return parsed;
 }
 
-function parseComposition(value: unknown): DesignComposition {
+function parseComposition(value: unknown, parts: readonly DesignPart[]): DesignComposition {
   const base = record(value, 'composition');
   const kind = oneOf(base.kind, COMPOSITION_KINDS, 'composition.kind');
   if (kind === 'layers') {
@@ -534,11 +541,15 @@ function parseComposition(value: unknown): DesignComposition {
       fillRule: oneOf(source.fillRule, ['nonzero', 'evenodd'] as const, 'composition.fillRule'),
     };
   }
-  const source = exact(value, 'composition', ['kind', 'basePartIds', 'subtractPartIds']);
+  const source = exact(value, 'composition', ['kind', 'subtractPartIds'], ['basePartIds']);
+  const subtractPartIds = idList(source.subtractPartIds, 'composition.subtractPartIds');
+  const declaredBase = Object.hasOwn(source, 'basePartIds') ? source.basePartIds : undefined;
   return {
     kind,
-    basePartIds: idList(source.basePartIds, 'composition.basePartIds'),
-    subtractPartIds: idList(source.subtractPartIds, 'composition.subtractPartIds'),
+    basePartIds: declaredBase === undefined
+      ? parts.filter(({ id }) => !subtractPartIds.includes(id)).map(({ id }) => id)
+      : idList(declaredBase, 'composition.basePartIds'),
+    subtractPartIds,
   };
 }
 
@@ -553,23 +564,21 @@ function parseDecorator(value: unknown, index: number): DesignDecorator {
   };
 }
 
-function parseNegativeSpace(value: unknown, index: number): DesignNegativeSpace {
+function parseNegativeSpace(value: unknown, index: number): Required<DesignNegativeSpace> {
   const at = `negativeSpace[${index}]`;
-  const source = exact(value, at, ['id', 'kind', 'minimum', 'participants', 'measurement']);
+  const source = exact(value, at, ['id', 'kind', 'minimum', 'participants'], ['measurement']);
   const kind = oneOf(source.kind, NEGATIVE_SPACE_KINDS, `${at}.kind`);
-  const measurement = oneOf(source.measurement, NEGATIVE_SPACE_MEASUREMENTS, `${at}.measurement`);
-  const requiredMeasurement = kind === 'exterior-margin'
-    ? 'ink-bounds-to-canvas'
-    : 'axis-aligned-group-bounds-separation';
-  if (measurement !== requiredMeasurement) {
+  const measurement = NEGATIVE_SPACE_MEASUREMENT[kind];
+  const declared = Object.hasOwn(source, 'measurement') ? source.measurement : undefined;
+  if (declared !== undefined && oneOf(declared, NEGATIVE_SPACE_MEASUREMENTS, `${at}.measurement`) !== measurement) {
     fail(
       'CONTRADICTORY_CONSTRAINT',
       `${at}.measurement`,
-      `kind=${kind} требует measurement=${requiredMeasurement}`,
+      `kind=${kind} требует measurement=${measurement}`,
     );
   }
   const participants = idList(source.participants, `${at}.participants`);
-  if (measurement === 'axis-aligned-group-bounds-separation' && participants.length !== 2) {
+  if (kind === 'gap' && participants.length !== 2) {
     fail('UNDERDEFINED_CONSTRAINT', `${at}.participants`, 'bbox separation требует ровно двух participants');
   }
   return {
@@ -592,7 +601,7 @@ function assertUniqueIds(values: readonly { id: string }[], at: string): void {
 function assertConstraintUniqueness(constraints: readonly DesignNegativeSpace[]): void {
   const seen = new Map<string, string>();
   for (const constraint of constraints) {
-    const key = `${constraint.kind}|${constraint.measurement}|${[...constraint.participants].sort().join(',')}`;
+    const key = `${constraint.kind}|${[...constraint.participants].sort().join(',')}`;
     const previous = seen.get(key);
     if (previous) {
       fail(
@@ -605,7 +614,7 @@ function assertConstraintUniqueness(constraints: readonly DesignNegativeSpace[])
   }
 }
 
-function assertReferences(spec: Omit<DesignSpec, 'version'>): void {
+function assertReferences(spec: Omit<ParsedDesignSpec, 'version'>): void {
   const anchorIds = new Set(spec.anchors.map(({ id }) => id));
   const partIds = new Set(spec.parts.map(({ id }) => id));
   const partsById = new Map(spec.parts.map((part) => [part.id, part]));
@@ -622,22 +631,20 @@ function assertReferences(spec: Omit<DesignSpec, 'version'>): void {
   const requirePart = (id: string, at: string) => {
     if (!partIds.has(id)) fail('UNKNOWN_REFERENCE', at, `неизвестный part ${id}`);
   };
-  if (spec.composition.kind === 'mask-subtract') {
-    const composition = spec.composition;
-    const overlap = composition.basePartIds.filter((id) => composition.subtractPartIds.includes(id));
-    if (overlap.length > 0) {
-      fail('CONTRADICTORY_CONSTRAINT', 'composition', `part одновременно base и subtract: ${overlap.join(',')}`);
+  const mask = spec.composition.kind === 'mask-subtract' ? spec.composition : undefined;
+  const base = mask && new Set(mask.basePartIds), subtract = mask && new Set(mask.subtractPartIds);
+  if (base && subtract) {
+    for (const id of base) {
+      requirePart(id, 'composition.basePartIds');
+      if (subtract.has(id)) fail('CONTRADICTORY_CONSTRAINT', 'composition', `part одновременно base и subtract: ${id}`);
     }
-    for (const id of composition.basePartIds) requirePart(id, 'composition.basePartIds');
-    for (const id of composition.subtractPartIds) requirePart(id, 'composition.subtractPartIds');
-    const classified = new Set([...composition.basePartIds, ...composition.subtractPartIds]);
-    const missing = [...partIds].filter((id) => !classified.has(id));
-    if (missing.length > 0) {
-      fail(
-        'UNDERDEFINED_CONSTRAINT',
-        'composition',
-        `mask-subtract обязан классифицировать каждую часть ровно один раз; пропущены ${missing.join(',')}`,
-      );
+    for (const id of subtract) requirePart(id, 'composition.subtractPartIds');
+    if (!base.size) fail('INVALID_VALUE', 'composition.basePartIds', 'маске нужна хотя бы одна видимая часть');
+    for (const id of partIds) {
+      if (!base.has(id) && !subtract.has(id) &&
+          !spec.decorators.some(decorator => decorator.kind === 'overlay' && decorator.partId === id)) {
+        fail('UNDERDEFINED_CONSTRAINT', 'composition', `часть ${id} должна входить в маску или быть явным overlay`);
+      }
     }
   }
   for (const decorator of spec.decorators) {
@@ -650,18 +657,17 @@ function assertReferences(spec: Omit<DesignSpec, 'version'>): void {
         'decorator не может одновременно быть собственной целью',
       );
     }
-    if (partsById.get(decorator.partId)?.role !== 'decorator') {
+    if (decorator.kind !== 'overlay' && partsById.get(decorator.partId)?.role !== 'decorator') {
       fail(
         'CONTRADICTORY_CONSTRAINT',
         `decorators.${decorator.id}.partId`,
-        'decorator part обязан иметь semantic role=decorator',
+        'knockout и enclosure требуют semantic role=decorator',
       );
     }
-    if (spec.composition.kind === 'mask-subtract') {
-      const base = new Set(spec.composition.basePartIds);
-      const subtract = new Set(spec.composition.subtractPartIds);
+    if (base && subtract) {
       const partIsSubtract = subtract.has(decorator.partId);
-      if (decorator.kind === 'knockout' ? !partIsSubtract : !base.has(decorator.partId)) {
+      if (decorator.kind === 'knockout' ? !partIsSubtract :
+          partIsSubtract || decorator.kind !== 'overlay' && !base.has(decorator.partId)) {
         fail(
           'CONTRADICTORY_CONSTRAINT',
           `decorators.${decorator.id}`,
@@ -689,14 +695,14 @@ function assertReferences(spec: Omit<DesignSpec, 'version'>): void {
   }
 }
 
-export function parseDesignSpec(value: unknown): DesignSpec {
+export function parseDesignSpec(value: unknown): ParsedDesignSpec {
   const root = exact(value, 'root', [
     'version', 'anchors', 'parts', 'composition', 'decorators', 'negativeSpace',
   ]);
   if (root.version !== 1) fail('UNSUPPORTED_VERSION', 'version', 'поддерживается только version=1');
   const anchors = denseList(root.anchors, 'anchors', 1).map(parseAnchor);
   const parts = denseList(root.parts, 'parts', 1).map(parsePart);
-  const composition = parseComposition(root.composition);
+  const composition = parseComposition(root.composition, parts);
   const decorators = denseList(root.decorators, 'decorators').map(parseDecorator);
   const negativeSpace = denseList(root.negativeSpace, 'negativeSpace').map(parseNegativeSpace);
   assertUniqueIds(anchors, 'anchors');
@@ -805,7 +811,7 @@ function assertPaintedInkInsideCanvas(bbox: RecipePart['bbox'], partId: string):
       kind: 'exterior-margin',
       requiredMinimum: 0,
       measured,
-      measurementMethod: 'ink-bounds-to-canvas',
+      measurementMethod: NEGATIVE_SPACE_MEASUREMENT['exterior-margin'],
       participants: [partId, 'canvas'],
       name: `${partId}.canvas-containment`,
     });
@@ -830,7 +836,7 @@ function boundsSeparation(first: RecipePart['bbox'], second: RecipePart['bbox'])
 }
 
 function lowerNegativeSpace(
-  constraint: DesignNegativeSpace,
+  constraint: Required<DesignNegativeSpace>,
   parts: ReadonlyMap<string, RecipePart>,
 ): NegativeSpaceConstraint {
   const participantBounds = constraint.participants.map((id) => {
@@ -838,8 +844,9 @@ function lowerNegativeSpace(
     if (!part) fail('UNKNOWN_REFERENCE', `negativeSpace.${constraint.id}`, `неизвестный part ${id}`);
     return part.bbox;
   });
+  const exterior = constraint.kind === 'exterior-margin';
   let measured: number;
-  if (constraint.measurement === 'ink-bounds-to-canvas') {
+  if (exterior) {
     const bounds = unionBounds(participantBounds);
     measured = Math.min(bounds.minX, bounds.minY, 1 - bounds.maxX, 1 - bounds.maxY);
   } else {
@@ -851,9 +858,7 @@ function lowerNegativeSpace(
     measured = boundsSeparation(first, second);
   }
   try {
-    const proofParticipants = constraint.measurement === 'ink-bounds-to-canvas'
-      ? [...constraint.participants, 'canvas']
-      : [...constraint.participants];
+    const proofParticipants = exterior ? [...constraint.participants, 'canvas'] : [...constraint.participants];
     return deepFreeze(_negativeSpaceConstraint({
       kind: constraint.kind,
       requiredMinimum: constraint.minimum,
@@ -872,9 +877,12 @@ export function lowerDesignSpec(value: unknown): LoweredDesignSpec {
   return lowerParsedDesignSpec(parseDesignSpec(value));
 }
 
-function lowerParsedDesignSpec(spec: DesignSpec): LoweredDesignSpec {
-  if (spec.composition.kind === 'compound' && spec.parts.some(({ paint }) => paint.kind === 'stroke')) {
-    fail('UNSUPPORTED_COMPOSITION', 'composition', 'compound поддерживает только fill; stroke требует layers или mask-subtract');
+function lowerParsedDesignSpec(spec: ParsedDesignSpec): LoweredDesignSpec {
+  const brush = spec.parts[0]!.paint;
+  if (spec.composition.kind === 'compound' && spec.parts.some(({ paint }) => brush.kind === 'fill'
+    ? paint.kind !== 'fill'
+    : paint.kind !== 'stroke' || paint.width !== brush.width || paint.linecap !== 'round')) {
+    fail('UNSUPPORTED_COMPOSITION', 'composition', 'compound требует одну заливку или одинаковые круглые штрихи');
   }
   const anchors = resolveAnchors(spec.anchors);
   const parts = spec.parts.map((part): LoweredDesignPart => {
@@ -943,18 +951,30 @@ function canonicalSpecJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** @internal The symbol and SVG projections use the same coverage split. */
+export function designMaskIncludes(composition: DesignComposition, id: string): boolean {
+  return composition.kind === 'mask-subtract' &&
+    (composition.basePartIds.includes(id) || composition.subtractPartIds.includes(id));
+}
+
 /** A DesignSpec owns the coverage of its unit canvas, not two copies of its paint. */
 function assembleDesignSpecSvg(parts: readonly GlyphPart[], composition: GlyphComposition, size: number, digest: string): string {
   const [opening, closing] = assembleGlyphFrame([0, 0, 1, 1], [size, size]);
   if (composition.kind === 'layers') return opening + assembleGlyphLayers(parts) + closing;
-  if (composition.kind === 'compound') return opening + assembleGlyphCompound(parts, composition.fillRule) + closing;
+  if (composition.kind === 'compound') {
+    const first = parts[0]!;
+    return opening + (first.paint.kind === 'stroke'
+      ? assembleGlyphLayers([{ ...first, id: 'shape', d: parts.map(({ d }) => d).join(''), fillRule: composition.fillRule }])
+      : assembleGlyphCompound(parts, composition.fillRule)) + closing;
+  }
   const byId = new Map(parts.map(part => [part.id, part]));
   const paint = (ids: readonly string[], color: string) =>
     assembleGlyphLayers(ids.map(id => byId.get(id)!)).replaceAll('currentColor', color);
   const frame = 'x="0" y="0" width="1" height="1"', mask = `lab-icons-design-${digest.slice(7)}`;
   return `${opening}<defs><mask id="${mask}" maskUnits="userSpaceOnUse" ${frame} mask-type="luminance">` +
     `<rect ${frame} fill="#000"/>${paint(composition.basePartIds, '#fff')}${paint(composition.subtractPartIds, '#000')}` +
-    `</mask></defs><rect ${frame} mask="url(#${mask})"/>${closing}`;
+    `</mask></defs><rect ${frame} mask="url(#${mask})"/>` +
+    assembleGlyphLayers(parts.filter(({ id }) => !designMaskIncludes(composition, id))) + closing;
 }
 
 
