@@ -44,9 +44,10 @@ import { exportLottie, packDotLottie } from '@labpics/icons/lottie';
 import { beacon } from './beacon.mjs';
 
 const options = { variant: 'filled', size: 16, weight: 500 };
-await writeFile('beacon.svg', renderIcon(beacon, options), 'utf8');
+const color = '#236653';
+await writeFile('beacon.svg', renderIcon(beacon, options).replaceAll('currentColor', color), 'utf8');
 
-const result = exportLottie(beacon, { ...options, gesture: 'scan', color: '#236653' });
+const result = exportLottie(beacon, { ...options, gesture: 'scan', color });
 if (!result.ok) throw new Error(result.reason.message);
 await writeFile('beacon.lottie', packDotLottie(result.animation));
 ```
@@ -56,8 +57,8 @@ await writeFile('beacon.lottie', packDotLottie(result.animation));
 `beacon.lottie`. Если в вашем приложении уже установлен SDK с `compileDesignSymbol`, используйте те же файлы в проекте.
 
 В интерфейсе передайте тот же знак в `createSymbolMotion(runtime).mount(host,
-beacon, options)` и вызовите `mounted.effect('scan')`. Цвет SVG задаёт CSS
-`color`; в Lottie экспортируется указанный цвет. Если знак на кнопке
+beacon, options)` и вызовите `mounted.effect('scan')`. Встроенный знак наследует CSS
+`color`, а готовые файлы сохраняют цвет экспорта. Если знак на кнопке
 декоративный, подпись задайте кнопке, а не SVG. Компиляцию можно выполнить
 при сборке и сохранить объект как JSON: потребитель рендера не загружает
 авторский компилятор.
