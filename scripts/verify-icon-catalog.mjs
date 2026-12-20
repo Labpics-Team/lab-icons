@@ -446,6 +446,14 @@ try {
   await page.locator('#animation').selectOption('cycle');
   await change('progress', .61);
   const escapedPose = (await download('svg')).bytes.toString();
+  // Playwright disables BFCache; exercise the browser's persisted lifecycle events.
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  assert.equal(await page.locator('#stage svg').count(), 1, 'A cached catalog must keep its mounted symbol');
+  assert.equal(await page.locator('#progress').inputValue(), '0.61');
+  assert.equal((await download('svg')).bytes.toString(), escapedPose, 'Returning must keep the exportable frame');
   await change('progress', 1);
   const settledPose = (await download('svg')).bytes.toString();
   const snapshots = await page.evaluate(async frames => {

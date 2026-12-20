@@ -362,7 +362,8 @@ function setTheme(dark: boolean) {
   updateDetail();
 }
 $('theme').onclick = () => setTheme(document.documentElement.dataset.theme !== 'dark');
-window.addEventListener('pagehide', () => { clearClip(); mounted?.dispose(); });
+// Stop the preview clock without discarding a document the browser can restore.
+window.addEventListener('pagehide', stop);
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
 const query = new URLSearchParams(location.search);
 variant = query.get('variant') === 'filled' ? 'filled' : 'outline';
