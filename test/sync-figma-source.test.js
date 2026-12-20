@@ -89,14 +89,60 @@ it('an incoming receipt cannot overwrite the trusted Outline/Filled style', () =
   expect(() => loadAuthorBaseline(input.root)).not.toThrow();
 });
 
-it('does not reuse optical bindings when path data, order or fill rule changes', () => {
+it('retains the reviewed master when only SVG path separator spelling changes', () => {
+  const input = fixture();
+  const symbol = input.source.symbols.accessibility;
+  symbol.opticalMaster = 'symbols/optics/accessibility.json';
+  write(input.root, 'symbols/source.json', JSON.stringify(input.source));
+  const previous = symbol.variants.outline;
+  const svg = readFileSync(join(input.root, previous.provenance.master), 'utf8');
+  const reexport = svg.replace(/(\bd="M-?[\d.]+)\s+(?=-?[\d.])/, '$1,');
+  expect(reexport).not.toBe(svg);
+  const incoming = input.manifest.icons.accessibility.outline;
+  writeCapture(input.captureRoot, incoming, reexport);
+  expect(incoming.normalizedSource.pathFingerprintSha256).not.toBe(previous.provenance.normalizedSource.pathFingerprintSha256);
+
+  expect(syncFigmaSource({ ...input, write: true })).toMatchObject({ changed: [], unchanged: 2 });
+  const retained = loadSymbolSource(input.root).symbols.accessibility.variants.outline;
+  expect(retained).toEqual({ ...previous, provenance: { ...previous.provenance,
+    version: authorMasterVersion(previous.provenance, input.source.capture.source) } });
+  expect(existsSync(join(input.root, incoming.master))).toBe(false);
+});
+
+it('does not confuse separators with exponents, signs, fraction boundaries or compact arc flags', () => {
+  const input = fixture();
+  const symbol = input.source.symbols.accessibility;
+  symbol.opticalMaster = 'symbols/optics/accessibility.json';
+  const retained = symbol.variants.outline.provenance;
+  const incoming = input.manifest.icons.accessibility.outline;
+  const source = readFileSync(join(input.root, retained.master), 'utf8');
+  const withPath = d => source.replace(/\bd="[^"]+"/, `d="${d}"`);
+  const original = 'M8 +8c1e+0 -.5 1.2 13.4 3 0a2 2 0 01+4-.5Z';
+  writeCapture(input.root, retained, withPath(original));
+  write(input.root, 'symbols/source.json', JSON.stringify(input.source));
+
+  const same = 'M8,+8c1e+0,-.5 1.2,13.4 3,0a2,2,0,01+4-.5Z';
+  writeCapture(input.captureRoot, incoming, withPath(same));
+  expect(syncFigmaSource({ ...input, write: true })).toMatchObject({ changed: [], unchanged: 2 });
+  const retainedSource = readFileSync(join(input.root, 'symbols/source.json'), 'utf8');
+  for (const [before, after] of [['1e+0', '1e-1'], ['-.5', '+.5'], ['1.2 13.4', '1.21 3.4'], ['01+4', '10+4']]) {
+    const different = original.replace(before, after);
+    expect(different).not.toBe(original);
+    writeCapture(input.captureRoot, incoming, withPath(different));
+    expect(() => syncFigmaSource({ ...input, write: true })).toThrow('requires review of its optical masters');
+    expect(readFileSync(join(input.root, 'symbols/source.json'), 'utf8')).toBe(retainedSource);
+    expect(existsSync(join(input.root, incoming.master))).toBe(false);
+  }
+});
+
+it('does not reuse optical bindings for coordinate, order, fill rule or transform changes', () => {
   const input = fixture();
   input.source.symbols.accessibility.opticalMaster = 'symbols/optics/accessibility.json';
   const original = JSON.stringify(input.source);
   write(input.root, 'symbols/source.json', original);
   const incoming = input.manifest.icons.accessibility.outline;
-  const assertUnchanged = () => {
-    expect(() => syncFigmaSource({ ...input, write: true })).toThrow('requires review of its optical masters');
+  const assertUnchanged = (reason = 'requires review of its optical masters') => {
+    expect(() => syncFigmaSource({ ...input, write: true })).toThrow(reason);
     expect(readFileSync(join(input.root, 'symbols/source.json'), 'utf8')).toBe(original);
     expect(existsSync(join(input.root, incoming.master))).toBe(false);
   };
@@ -113,6 +159,13 @@ it('does not reuse optical bindings when path data, order or fill rule changes',
   expect(repainted).not.toBe(svg);
   writeCapture(input.captureRoot, incoming, repainted);
   assertUnchanged();
+
+  const transformed = svg.replace(/<g\b/, '<g transform="translate(.01 0)"');
+  expect(transformed).not.toBe(svg);
+  incoming.sha256 = sha(transformed);
+  incoming.bytes = Buffer.byteLength(transformed);
+  write(input.captureRoot, incoming.master, transformed);
+  assertUnchanged(expect.objectContaining({ code: 'MASTER_UNSUPPORTED' }));
 });
 
 it('A re-export keeps the original optical artwork, gesture and state transitions', async () => {
