@@ -161,7 +161,8 @@ function compileVariant(options: DesignSymbolOptions, axes: OpticalAxes, variant
   try { paths = compileOpticalGrid({ axes, source: masters[4]!.paths, masters }).paths; }
   catch (error) { throw new DesignSpecError('INVALID_VALUE', variant, error instanceof Error ? error.message : String(error)); }
   // Cutouts define the shared coverage. Within one polarity there is no paint order.
-  const identity = (geometry: unknown) => sha256Hex(JSON.stringify([options.icon, variant, axes, geometry]));
+  // States may have different source names and still share authored paint.
+  const identity = (geometry: unknown) => sha256Hex(JSON.stringify([variant, axes, geometry]));
   const authored = source.glyph.parts;
   const cutouts = composition.kind === 'mask-subtract' ? composition.subtractPartIds : undefined;
   const layer = cutouts && identity(cutouts.slice().sort().map(id => [id, paths[authored.findIndex(part => part.id === id)]]));
