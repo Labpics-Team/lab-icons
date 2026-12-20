@@ -109,6 +109,8 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
       paint.element.setAttribute('mask', paint.draw >= 1 ? '' : `url(#${paint.mask!.id})`);
       paint.guide.setAttribute('stroke-dashoffset', String(1 - paint.draw));
       paint.guide.setAttribute('visibility', paint.draw <= 0 ? 'hidden' : 'visible');
+      // Chromium can retain the coverage mask while its nested draw mask changes.
+      if (layer && paint.draw < 1) layer.mask.setAttribute('width', layer.mask.getAttribute('width')!);
     }
   }
   function addPaint(geometry: PreparedSymbolPart, d: string, fillRule: string): Paint {

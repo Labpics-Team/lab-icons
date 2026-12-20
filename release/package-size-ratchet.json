@@ -7746,8 +7746,8 @@
    ]
   },
   "dist/motion/index.js": {
-   "baselineBytes": 32683,
-   "baselineGzipBytes": 11686,
+   "baselineBytes": 32754,
+   "baselineGzipBytes": 11708,
    "maxBytes": 33051,
    "maxGzipBytes": 11729,
    "allowedModules": [
