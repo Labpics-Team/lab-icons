@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   DesignSpecError,
+  compileDesignSpec,
+  type DesignSpec,
   designSpecContract,
   lowerDesignSpec,
   parseDesignSpec,
@@ -140,11 +142,19 @@ describe('DesignSpec v1', () => {
   });
 
   it('понимает закрытую конструктивную грамматику и детерминированно lowers в recipe IR', () => {
-    const parsed = parseDesignSpec(legalSpec());
+    const exact = legalSpec();
+    const authored = {
+      ...exact, negativeSpace: exact.negativeSpace.map(({ measurement: _, ...clearance }) => clearance),
+    } satisfies DesignSpec;
+    const parsed = parseDesignSpec(exact);
+    const roundtrip = parseDesignSpec(JSON.parse(JSON.stringify(authored)));
     const first = lowerDesignSpec(parsed);
-    const second = lowerDesignSpec(parseDesignSpec(JSON.parse(JSON.stringify(legalSpec()))));
+    const second = lowerDesignSpec(roundtrip);
 
+    expect(roundtrip).toEqual(parsed);
     expect(first).toEqual(second);
+    expect(compileDesignSpec(authored, { icon: 'client-beacon' }))
+      .toEqual(compileDesignSpec(exact, { icon: 'client-beacon' }));
     expect(Object.isFrozen(first)).toBe(true);
     expect(first.kind).toBe('design-spec');
     expect(first.parts.map(({ id }) => id)).toEqual([
