@@ -211,7 +211,7 @@ try {
   await change('color', '#236653');
   await page.locator('#animation').selectOption('draw');
   const filledPreview = page.locator('#stage svg');
-  await change('progress', 0);
+  const firstFrame = (await download('svg')).bytes;
   const intact = await filledPreview.screenshot();
   await change('progress', .437);
   const partial = await filledPreview.screenshot();
@@ -224,6 +224,11 @@ try {
   await change('progress', 1);
   assert(!partial.equals(intact) && !partial.equals(await filledPreview.screenshot()),
     'The preview must already show a partial cutout, not just its start or end');
+  await change('progress', 0);
+  assert.deepEqual((await download('svg')).bytes, firstFrame,
+    'Selecting a gesture must show its first frame without scrubbing');
+  await page.locator('#animation').selectOption('');
+  assert.notDeepEqual((await download('svg')).bytes, firstFrame, 'Clearing motion restores the complete static icon');
 
   await page.goto(`${base}/?icon=time`);
   await ready();
