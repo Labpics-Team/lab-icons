@@ -884,8 +884,11 @@ export function lowerDesignSpec(value: unknown): LoweredDesignSpec {
 }
 
 function lowerParsedDesignSpec(spec: ParsedDesignSpec): LoweredDesignSpec {
-  if (spec.composition.kind === 'compound' && spec.parts.some(({ paint }) => paint.kind === 'stroke')) {
-    fail('UNSUPPORTED_COMPOSITION', 'composition', 'compound поддерживает только fill; stroke требует layers или mask-subtract');
+  const brush = spec.parts[0]!.paint;
+  if (spec.composition.kind === 'compound' && spec.parts.some(({ paint }) => brush.kind === 'fill'
+    ? paint.kind !== 'fill'
+    : paint.kind !== 'stroke' || paint.width !== brush.width || paint.linecap !== 'round')) {
+    fail('UNSUPPORTED_COMPOSITION', 'composition', 'compound требует одну заливку или одинаковые круглые штрихи');
   }
   const anchors = resolveAnchors(spec.anchors);
   const parts = spec.parts.map((part): LoweredDesignPart => {
@@ -958,7 +961,12 @@ function canonicalSpecJson(value: unknown): string {
 function assembleDesignSpecSvg(parts: readonly GlyphPart[], composition: GlyphComposition, size: number, digest: string): string {
   const [opening, closing] = assembleGlyphFrame([0, 0, 1, 1], [size, size]);
   if (composition.kind === 'layers') return opening + assembleGlyphLayers(parts) + closing;
-  if (composition.kind === 'compound') return opening + assembleGlyphCompound(parts, composition.fillRule) + closing;
+  if (composition.kind === 'compound') {
+    const first = parts[0]!;
+    return opening + (first.paint.kind === 'stroke'
+      ? assembleGlyphLayers([{ ...first, id: 'shape', d: parts.map(({ d }) => d).join(''), fillRule: composition.fillRule }])
+      : assembleGlyphCompound(parts, composition.fillRule)) + closing;
+  }
   const byId = new Map(parts.map(part => [part.id, part]));
   const paint = (ids: readonly string[], color: string) =>
     assembleGlyphLayers(ids.map(id => byId.get(id)!)).replaceAll('currentColor', color);
