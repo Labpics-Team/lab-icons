@@ -25,8 +25,8 @@
    ]
   },
   "dist/authoring/design-spec.d.ts": {
-   "baselineBytes": 7624,
-   "baselineGzipBytes": 2147,
+   "baselineBytes": 7604,
+   "baselineGzipBytes": 2152,
    "maxBytes": 7654,
    "maxGzipBytes": 2250,
    "allowedModules": [],
@@ -55,8 +55,8 @@
    ]
   },
   "dist/authoring/index.js": {
-   "baselineBytes": 49612,
-   "baselineGzipBytes": 19325,
+   "baselineBytes": 49867,
+   "baselineGzipBytes": 19398,
    "maxBytes": 70596,
    "maxGzipBytes": 19674,
    "allowedModules": [

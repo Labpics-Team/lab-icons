@@ -54,7 +54,7 @@ export function beaconMaster({ variant, weight, opsz }, corner = 1) {
     ],
     parts,
     composition: filled
-      ? { kind: 'mask-subtract', basePartIds: ['body', 'signal'], subtractPartIds: ['window'] }
+      ? { kind: 'mask-subtract', subtractPartIds: ['window'] }
       : { kind: 'layers' },
     decorators: filled
       ? [{ id: 'window', kind: 'knockout', partId: 'window', targetPartIds: ['body'] }]

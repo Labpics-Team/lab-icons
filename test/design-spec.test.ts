@@ -305,10 +305,19 @@ describe('DesignSpec v1', () => {
     expectCode(() => parseDesignSpec(falseOverlay), 'CONTRADICTORY_CONSTRAINT');
   });
 
-  it('mask-subtract обязан классифицировать каждую часть ровно один раз', () => {
-    const omitted: any = legalSpec();
-    omitted.composition.basePartIds = omitted.composition.basePartIds.filter((id: string) => id !== 'residual');
-    expectCode(() => parseDesignSpec(omitted), 'UNDERDEFINED_CONSTRAINT');
+  it('выводит базу маски из частей, сохраняя прежний явный порядок и проверку ссылок', () => {
+    const explicit = legalSpec();
+    const composition = { kind: 'mask-subtract', subtractPartIds: ['circle'] } as const;
+    const inferred = { ...explicit, composition } satisfies DesignSpec;
+    const sameOrder = { ...inferred, composition: { ...composition,
+      basePartIds: ['ellipse', 'line', 'arc', 'capsule', 'rect', 'residual'] } };
+    expect(compileDesignSpec(inferred, { icon: 'client-mark' })).toEqual(compileDesignSpec(sameOrder, { icon: 'client-mark' }));
+    expect(parseDesignSpec(explicit).composition).toEqual(explicit.composition);
+    const incomplete = { ...explicit, composition: { ...composition, basePartIds: ['rect'] } };
+    expectCode(() => parseDesignSpec(incomplete), 'UNDERDEFINED_CONSTRAINT');
+    expectCode(() => parseDesignSpec({ ...inferred, composition: { ...composition, subtractPartIds: ['missing'] } }), 'UNKNOWN_REFERENCE');
+    expectCode(() => parseDesignSpec({ ...inferred, composition: { ...composition,
+      subtractPartIds: explicit.parts.map(part => part.id) } }), 'INVALID_VALUE');
   });
 
   it('residual curve не принимает control points и отказывает вне declared domain', () => {
