@@ -6,9 +6,9 @@
  */
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { validateReleaseTypeDependencyGraph, validateReleaseRuntimeDependencyGraph } from './lib/release-contract.js';
 import { recoverOwnedDirectory, replaceOwnedDirectory } from './lib/owned-directory.js';
@@ -97,12 +97,23 @@ function retainStaticArtifacts(output, staging) {
   }
 }
 
+function moduleProvenance(root, name) {
+  if (!isAbsolute(name) && !name.startsWith('../') && !name.startsWith(`..${sep}`)) return name;
+  const tooling = join(root, 'node_modules');
+  if (!lstatSync(tooling, { throwIfNoEntry: false })?.isSymbolicLink()) return name;
+  // esbuild resolves the clean pack's tooling junction before recording input paths.
+  const path = relative(realpathSync(tooling), resolve(root, name));
+  if (!path || isAbsolute(path) || path === '..' || path.startsWith(`..${sep}`)) return name;
+  return `node_modules/${path.split(sep).join('/')}`;
+}
+
 export async function bundle(root, staging, entry, target, external = []) {
+  const source = realpathSync(root);
   const minification = MINIFIED_ENTRIES.has(entry)
     ? { minify: true } : { minify: false, minifyWhitespace: true };
   const compiled = await build({
-    absWorkingDir: root,
-    entryPoints: [join(root, entry)], outfile: join(staging, target),
+    absWorkingDir: source,
+    entryPoints: [join(source, entry)], outfile: join(staging, target),
     bundle: true, charset: 'utf8', external, format: 'esm', legalComments: 'none',
     logLevel: 'info', ...minification,
     platform: 'browser', sourcemap: false, write: false, metafile: true,
@@ -113,7 +124,7 @@ export async function bundle(root, staging, entry, target, external = []) {
   // bytes не становится фиктивным включённым модулем.
   const output = compiled.outputFiles[0];
   const modules = Object.entries(Object.values(compiled.metafile.outputs)[0].inputs)
-    .filter(([, input]) => input.bytesInOutput > 0).map(([name]) => name).sort();
+    .filter(([, input]) => input.bytesInOutput > 0).map(([name]) => moduleProvenance(source, name)).sort();
   const headers = modules.map(name => `// ${name}\n`).join('');
   writeFileSync(output.path, headers + output.text);
 }

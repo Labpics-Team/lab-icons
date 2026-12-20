@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import { bundle } from '../scripts/build-ir.mjs';
 import {
   checkPackageSize,
   gzipArtifact,
@@ -264,6 +266,30 @@ describe('package size ratchet', () => {
     expect(checkPackageSize({ root: needleCase.root }).errors.join('\n')).toMatch(
       /запрещённый marker export const/,
     );
+  });
+
+  it('даёт одинаковый JS из checkout и clean pack с подключёнными инструментами', async () => {
+    const fixture = mkdtempSync(join(tmpdir(), 'lab-icons-bundle-provenance-'));
+    roots.push(fixture);
+    const checkout = join(fixture, 'checkout');
+    const cleanPhysical = join(fixture, 'physical', 'temp');
+    const cleanAlias = join(fixture, 'alias');
+    const clean = join(cleanAlias, 'source');
+    const modules = join(checkout, 'node_modules');
+    const dependency = join(modules, 'pinned-dependency');
+    mkdirSync(dependency, { recursive: true });
+    mkdirSync(join(cleanPhysical, 'source'), { recursive: true });
+    symlinkSync(cleanPhysical, cleanAlias, 'junction');
+    writeFileSync(join(dependency, 'package.json'), '{"main":"index.mjs"}');
+    writeFileSync(join(dependency, 'index.mjs'), 'export const value = 42;');
+    symlinkSync(modules, join(clean, 'node_modules'), 'junction');
+    for (const root of [checkout, clean]) {
+      writeFileSync(join(root, 'entry.mjs'), 'export { value } from "pinned-dependency";');
+      await bundle(root, root, 'entry.mjs', 'result.mjs');
+    }
+    const installed = join(clean, 'result.mjs');
+    expect(readFileSync(installed)).toEqual(readFileSync(join(checkout, 'result.mjs')));
+    expect((await import(pathToFileURL(installed).href)).value).toBe(42);
   });
 
   it('считает import graph множеством, а не раскладкой sections bundler-а', () => {

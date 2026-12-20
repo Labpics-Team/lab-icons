@@ -232,6 +232,7 @@ describe('check-package-artifact', () => {
     );
     write(fixture, 'release/contract.json', JSON.stringify(CONTRACT));
     mkdirSync(join(fixture, 'node_modules'));
+    write(fixture, 'dist/index.js', 'previous build');
 
     const calls = [];
     let tarball;
@@ -248,6 +249,7 @@ describe('check-package-artifact', () => {
         const packDir = argv[argv.indexOf('--pack-destination') + 1];
         tarball = join(packDir, 'actual artifact~1.tgz');
         writeFileSync(tarball, 'only archive emitted by this pack');
+        write(options.cwd, 'dist/index.js', 'fresh prepack build');
         return '';
       }
       if (argv[0] === 'exec' && argv[1] === 'attw') {
@@ -279,6 +281,7 @@ describe('check-package-artifact', () => {
 
     const result = checkPackageArtifact({
       root: fixture,
+      keepBuild: true,
       platform,
       pnpmCommand: platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
       comspec: 'fixture-cmd.exe',
@@ -317,6 +320,7 @@ describe('check-package-artifact', () => {
       expect(result.errors[0]).toContain('fixture type diagnostic');
       expect(result.errors[0]).toContain('fixture analyzer failure');
     }
+    expect(readFileSync(join(fixture, 'dist/index.js'), 'utf8')).toBe('previous build');
     expect(existsSync(dirname(dirname(tarball)))).toBe(false);
   });
   it('строит pack из source-only копии и не переносит грязный dist', () => {
