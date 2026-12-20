@@ -20,6 +20,7 @@ import { createSymbolMotion } from '@labpics/icons/motion';
 
 const optics = { variant: 'filled', size: 16, weight: 500 };
 const host = document.querySelector('#save-icon');
+host.hidden = true;
 const icon = createSymbolMotion(motion).mount(host, checkmarkCircle, optics);
 
 function showSaved() {
@@ -33,17 +34,21 @@ function showSaved() {
 
 ## Сохранить Lottie
 
-Передайте тот же символ и настройки оптики. В файл попадёт полный жест
-с авторским темпом. Цвет задаётся в запросе.
+Сохраните пример как `export-confirmation.mjs` и запустите
+`node export-confirmation.mjs`. В `confirmation.lottie` попадёт полный жест
+с той же оптикой и авторским темпом; цвет задаётся в запросе.
 
 ```js
+import { writeFile } from 'node:fs/promises';
+import checkmarkCircle from '@labpics/icons/symbols/checkmark-circle';
 import { exportLottie, packDotLottie } from '@labpics/icons/lottie';
 
 const clip = exportLottie(checkmarkCircle, {
-  ...optics, gesture: 'draw', color: '#236653',
+  variant: 'filled', size: 16, weight: 500,
+  gesture: 'draw', color: '#236653',
 });
 if (!clip.ok) throw new Error(clip.reason.message);
-const bytes = packDotLottie(clip.animation); // confirmation.lottie
+await writeFile('confirmation.lottie', packDotLottie(clip.animation));
 ```
 
 У `cloud-checkmark` и `shield-checkmark` в Outline отметка появляется через
