@@ -12,6 +12,7 @@ import { build } from 'esbuild';
 import { gzipSync } from 'fflate';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { authorMotionTargets } from './lib/author-motion-targets.js';
+import { printSizeFailure } from './check-package-size.js';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGE_JSON = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
@@ -213,6 +214,7 @@ export async function bundleScenario(entry, { root = ROOT, includeBrotli = false
 
 export async function checkConsumerSize({ root = ROOT } = {}) {
   const errors = [];
+  const factualDrift = [];
   const measurements = {};
   let ratchet;
   try {
@@ -223,6 +225,7 @@ export async function checkConsumerSize({ root = ROOT } = {}) {
     return {
       errors: [`release/consumer-size-ratchet.json невалиден (${error.message})`],
       measurements,
+      factualOnly: false,
     };
   }
   try {
@@ -231,7 +234,7 @@ export async function checkConsumerSize({ root = ROOT } = {}) {
   } catch (error) {
     errors.push(`clock consumer coverage не проверен (${error.message})`);
   }
-  if (errors.length > 0) return { errors, measurements };
+  if (errors.length > 0) return { errors, measurements, factualOnly: false };
   for (const [name, limits] of Object.entries(ratchet.scenarios)) {
     let measured;
     try {
@@ -242,12 +245,12 @@ export async function checkConsumerSize({ root = ROOT } = {}) {
     }
     measurements[name] = measured;
     if (measured.bytes !== limits.baselineBytes) {
-      errors.push(
+      factualDrift.push(
         `${name}: ${measured.bytes} B != factual baselineBytes ${limits.baselineBytes} B`,
       );
     }
     if (measured.gzipBytes !== limits.baselineGzipBytes) {
-      errors.push(
+      factualDrift.push(
         `${name}: ${measured.gzipBytes} B gzip != factual baselineGzipBytes ` +
           `${limits.baselineGzipBytes} B gzip`,
       );
@@ -259,15 +262,18 @@ export async function checkConsumerSize({ root = ROOT } = {}) {
       errors.push(`${name}: ${measured.gzipBytes} B gzip > ratchet ${limits.maxGzipBytes} B gzip`);
     }
   }
-  return { errors, measurements };
+  return {
+    errors: [...errors, ...factualDrift],
+    measurements,
+    factualOnly: errors.length === 0 && factualDrift.length > 0,
+  };
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
   const result = await checkConsumerSize();
   if (result.errors.length > 0) {
-    console.error(`check-consumer-size: HARD — ${result.errors.length} нарушений:`);
-    for (const error of result.errors) console.error(`  - ${error}`);
+    printSizeFailure('check-consumer-size', result);
     process.exit(1);
   }
   const report = Object.entries(result.measurements)
