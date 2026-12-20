@@ -166,8 +166,14 @@ function compileVariant(options: DesignSymbolOptions, axes: OpticalAxes, variant
   const authored = source.glyph.parts;
   const cutouts = composition.kind === 'mask-subtract' ? composition.subtractPartIds : undefined;
   const layer = cutouts && identity(cutouts.slice().sort().map(id => [id, paths[authored.findIndex(part => part.id === id)]]));
+  const compoundPivot = (): readonly [number, number] => {
+    const [x, y] = authored[0]!.anchor;
+    return grid.every(({ glyph }) => glyph.parts.every(({ anchor, anchorSource }) =>
+      anchorSource === 'declared' && anchor[0] === x && anchor[1] === y))
+      ? [x * span, y * span] : [12, 12];
+  };
   const parts: readonly SymbolPart[] = composition.kind === 'compound'
-    ? [{ id: 'shape', key: identity(paths[0]), pathIndex: 0, anchor: [12, 12] }]
+    ? [{ id: 'shape', key: identity(paths[0]), pathIndex: 0, anchor: compoundPivot() }]
     : authored.map((part, pathIndex) => {
       const anchor = (dim: 0 | 1) => opticalScalar(part.anchor[dim] * span, (w, o) => grid[w * 3 + o]!.glyph.parts[pathIndex]!.anchor[dim] * span);
       const opticalAnchor = [anchor(0), anchor(1)] as const;

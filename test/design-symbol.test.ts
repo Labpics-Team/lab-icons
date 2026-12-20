@@ -174,6 +174,46 @@ it('keeps the original sharp rectangle while sharing its corners with optical su
     ? { ...tile(at), parts: ring().parts } : tile(at) })).toThrow(/correspondence or paint/);
 });
 
+it('uses a fixed shared pivot and keeps legacy SVG, Lottie and Compose for moving or split pivots', () => {
+  const turn = { duration: 300, tracks: [{ partId: 'shape', property: 'rotate', stops: [[0, 0], [1, 90]] }] } as const;
+  const build = (pivot: 'fixed' | 'moving' | 'split' | 'default') => compileDesignSymbol({ icon: 'client-turn', gestures: { turn }, master: at => {
+    const source = line(at);
+    const anchors = pivot === 'moving' ? source.anchors : line({ ...at, opsz: 24 }).anchors;
+    return { ...source, anchors, composition: { kind: 'compound', fillRule: 'nonzero' }, parts: [
+      { id: 'stem', role: 'body', ...(pivot !== 'default' && { anchor: 'pivot' }),
+        geometry: { kind: 'capsule', from: 'center', to: 'end', radius: .04 }, paint: { kind: 'fill' } },
+      { id: 'tip', role: 'content', ...(pivot !== 'default' && { anchor: pivot === 'split' && at.opsz === 48 ? 'center' : 'pivot' }),
+        geometry: { kind: 'circle', center: 'end', radius: .055 }, paint: { kind: 'fill' } },
+    ] };
+  } });
+  const shared = build('fixed'), defaultPivot = build('default');
+  const position = { size: 16, opsz: 20, weight: 500 };
+  const options = { ...position, gesture: 'turn' };
+  const compose = { packageName: 'client.icons' };
+  const oldSvg = renderIcon(defaultPivot, position);
+  const oldClip = exportLottie(defaultPivot, options);
+  if (!oldClip.ok) throw new Error(oldClip.reason.message);
+  const oldNative = exportCompose(defaultPivot, compose);
+  for (const fallback of [build('moving'), build('split')]) {
+    expect(resolveSymbolPose(fallback, position).paints[0]?.anchor).toEqual([12, 12]);
+    expect(renderIcon(fallback, position)).toBe(oldSvg);
+    expect(exportLottie(fallback, options)).toEqual(oldClip);
+    expect(exportCompose(fallback, compose)).toEqual(oldNative);
+  }
+
+  const x = 24 * (.55 + 8 / 400);
+  expect(resolveSymbolPose(shared, position).paints[0]?.anchor).toEqual([expect.closeTo(x, 9), 12]);
+  expect(renderIcon(shared, position)).toBe(oldSvg);
+  const result = exportLottie(shared, options);
+  if (!result.ok) throw new Error(result.reason.message);
+  expect(result.animation.layers.find(layer => layer.nm === 'shape')?.ks).toMatchObject({
+    a: { k: [expect.closeTo(x, 9), 12, 0] },
+  });
+  const native = exportCompose(shared, compose);
+  expect(native.file).toBe(oldNative.file);
+  expect(native.source).not.toBe(oldNative.source);
+});
+
 function opticalBar(
   { weight }: Pick<Position, 'weight'>,
   linecap: 'round' | 'butt' = 'butt',
