@@ -130,6 +130,34 @@ async function run() {
     }
     zip.dispose(); json.dispose();
   }
+  // The full orbit needs room to turn, but off-curve handles must not shrink Reload in a normal slot.
+  for (const [size, weight, minimum] of [[16, 570, 55], [24, 600, 110]]) {
+    const result = exportLottie(reload, { variant: 'filled', size, weight, gesture: 'cycle' });
+    assert(result.ok, JSON.stringify(result));
+    const { animation } = result;
+    assert(animation.w === 28 && animation.h === 28, 'Reload must fit its painted orbit, not its enlarged control hull');
+    const packed = packDotLottie(animation);
+    const view = await mount(packed.buffer, size, size);
+    const opening = readPixels(view.canvas);
+    view.player.setFrame(animation.meta.labIcons.terminalFrame * .437);
+    const turning = readPixels(view.canvas);
+    for (const channels of [opening, turning]) {
+      const covered = channels.filter((alpha, index) => index % 4 === 3 && alpha >= 128).length;
+      assert(covered >= minimum, 'The same Reload artwork must stay legible in a ' + size + 'px slot');
+    }
+    assert(comparePixels(opening, turning).maximum > 0, 'The fitted Reload must still turn');
+    view.dispose();
+    const orbit = await mount(packed.buffer, animation.w * 4, animation.h * 4);
+    orbit.player.setFrame(animation.meta.labIcons.terminalFrame / 8);
+    const [x, y] = animation.meta.labIcons.offset.map(offset => offset * 4);
+    const outsideOrigin = readPixels(orbit.canvas).some((alpha, index) => {
+      if (index % 4 !== 3 || alpha < 128) return false;
+      const column = (index >> 2) % orbit.canvas.width, row = Math.floor((index >> 2) / orbit.canvas.width);
+      return column < x || column >= x + 96 || row < y || row >= y + 96;
+    });
+    assert(outsideOrigin, 'A tighter frame must still paint the orbit outside the original viewBox');
+    orbit.dispose();
+  }
   // An ordinary player fits the archive to the app's slot, not to logicalViewBox.
   const fade = { partId: 'signal', property: 'opacity', stops: [[0, 1], [.5, .8], [1, 0]] };
   const dismiss = compileDesignSymbol({ icon: beacon.id, master: at => beaconMaster(at, .55), gestures: {
