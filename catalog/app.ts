@@ -275,10 +275,11 @@ async function exportFile() {
       download(svgForExport(svg), 'image/svg+xml', `${captured.id}.svg`); return;
     }
     const { exportLottie, packDotLottie } = await import('@labpics/icons/lottie');
-    const playback = captured.animation === 'transition' && captured.transitionFrom
+    // A transition owns two complete poses. Its source must not inherit the destination's date.
+    const request = captured.animation === 'transition' && captured.transitionFrom
       ? { transition: { from: captured.transitionFrom, to: captured.options }, duration: transitionDuration }
-      : captured.animation ? { gesture: captured.animation } : {};
-    const result = exportLottie(captured.symbol, { ...captured.options, color: captured.color, ...playback });
+      : { ...captured.options, ...(captured.animation ? { gesture: captured.animation } : {}) };
+    const result = exportLottie(captured.symbol, { ...request, color: captured.color });
     if (!result.ok) { message('export-status', 'Это движение пока нельзя сохранить в выбранном формате. SVG текущего состояния доступен.'); return; }
     if (captured.format === 'dotlottie') download(packDotLottie(result.animation), 'application/zip', `${captured.id}.lottie`);
     else download(JSON.stringify(result.animation), 'application/json', `${captured.id}.json`);
