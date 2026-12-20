@@ -65,8 +65,12 @@ const ANCHOR_KINDS = ['canvas', 'midpoint', 'polar', 'project'] as const;
 const COMPOSITION_KINDS = ['layers', 'compound', 'mask-subtract'] as const;
 const DECORATOR_KINDS = ['overlay', 'knockout', 'enclosure'] as const;
 const NEGATIVE_SPACE_KINDS = ['exterior-margin', 'gap'] as const;
+const NEGATIVE_SPACE_MEASUREMENT = {
+  'exterior-margin': 'ink-bounds-to-canvas',
+  gap: 'axis-aligned-group-bounds-separation',
+} as const satisfies Record<(typeof NEGATIVE_SPACE_KINDS)[number], string>;
 const NEGATIVE_SPACE_MEASUREMENTS = [
-  'ink-bounds-to-canvas', 'axis-aligned-group-bounds-separation',
+  NEGATIVE_SPACE_MEASUREMENT['exterior-margin'], NEGATIVE_SPACE_MEASUREMENT.gap,
 ] as const;
 
 /** @internal */
@@ -111,7 +115,6 @@ export const designSpecContract = deepFreeze({
 type CanvasAnchorName = keyof typeof CANVAS_ANCHORS;
 type PartRole = (typeof PART_ROLES)[number];
 type DesignNegativeSpaceKind = (typeof NEGATIVE_SPACE_KINDS)[number];
-type DesignNegativeSpaceMeasurement = (typeof NEGATIVE_SPACE_MEASUREMENTS)[number];
 
 export type DesignAnchor =
   | Readonly<{ id: string; kind: 'canvas'; at: CanvasAnchorName }>
@@ -159,7 +162,7 @@ export interface DesignNegativeSpace {
   readonly kind: DesignNegativeSpaceKind;
   readonly minimum: number;
   readonly participants: readonly string[];
-  readonly measurement: DesignNegativeSpaceMeasurement;
+  readonly measurement?: (typeof NEGATIVE_SPACE_MEASUREMENTS)[number];
 }
 
 export interface DesignSpec {
@@ -169,6 +172,10 @@ export interface DesignSpec {
   readonly composition: DesignComposition;
   readonly decorators: readonly DesignDecorator[];
   readonly negativeSpace: readonly DesignNegativeSpace[];
+}
+
+interface ParsedDesignSpec extends DesignSpec {
+  readonly negativeSpace: readonly Required<DesignNegativeSpace>[];
 }
 
 export interface LoweredDesignSpec extends RecipeResult {
@@ -553,23 +560,21 @@ function parseDecorator(value: unknown, index: number): DesignDecorator {
   };
 }
 
-function parseNegativeSpace(value: unknown, index: number): DesignNegativeSpace {
+function parseNegativeSpace(value: unknown, index: number): Required<DesignNegativeSpace> {
   const at = `negativeSpace[${index}]`;
-  const source = exact(value, at, ['id', 'kind', 'minimum', 'participants', 'measurement']);
+  const source = exact(value, at, ['id', 'kind', 'minimum', 'participants'], ['measurement']);
   const kind = oneOf(source.kind, NEGATIVE_SPACE_KINDS, `${at}.kind`);
-  const measurement = oneOf(source.measurement, NEGATIVE_SPACE_MEASUREMENTS, `${at}.measurement`);
-  const requiredMeasurement = kind === 'exterior-margin'
-    ? 'ink-bounds-to-canvas'
-    : 'axis-aligned-group-bounds-separation';
-  if (measurement !== requiredMeasurement) {
+  const measurement = NEGATIVE_SPACE_MEASUREMENT[kind];
+  if (Object.hasOwn(source, 'measurement') &&
+      oneOf(source.measurement, NEGATIVE_SPACE_MEASUREMENTS, `${at}.measurement`) !== measurement) {
     fail(
       'CONTRADICTORY_CONSTRAINT',
       `${at}.measurement`,
-      `kind=${kind} требует measurement=${requiredMeasurement}`,
+      `kind=${kind} требует measurement=${measurement}`,
     );
   }
   const participants = idList(source.participants, `${at}.participants`);
-  if (measurement === 'axis-aligned-group-bounds-separation' && participants.length !== 2) {
+  if (kind === 'gap' && participants.length !== 2) {
     fail('UNDERDEFINED_CONSTRAINT', `${at}.participants`, 'bbox separation требует ровно двух participants');
   }
   return {
@@ -592,7 +597,7 @@ function assertUniqueIds(values: readonly { id: string }[], at: string): void {
 function assertConstraintUniqueness(constraints: readonly DesignNegativeSpace[]): void {
   const seen = new Map<string, string>();
   for (const constraint of constraints) {
-    const key = `${constraint.kind}|${constraint.measurement}|${[...constraint.participants].sort().join(',')}`;
+    const key = `${constraint.kind}|${[...constraint.participants].sort().join(',')}`;
     const previous = seen.get(key);
     if (previous) {
       fail(
@@ -689,7 +694,7 @@ function assertReferences(spec: Omit<DesignSpec, 'version'>): void {
   }
 }
 
-export function parseDesignSpec(value: unknown): DesignSpec {
+export function parseDesignSpec(value: unknown): ParsedDesignSpec {
   const root = exact(value, 'root', [
     'version', 'anchors', 'parts', 'composition', 'decorators', 'negativeSpace',
   ]);
@@ -805,7 +810,7 @@ function assertPaintedInkInsideCanvas(bbox: RecipePart['bbox'], partId: string):
       kind: 'exterior-margin',
       requiredMinimum: 0,
       measured,
-      measurementMethod: 'ink-bounds-to-canvas',
+      measurementMethod: NEGATIVE_SPACE_MEASUREMENT['exterior-margin'],
       participants: [partId, 'canvas'],
       name: `${partId}.canvas-containment`,
     });
@@ -830,7 +835,7 @@ function boundsSeparation(first: RecipePart['bbox'], second: RecipePart['bbox'])
 }
 
 function lowerNegativeSpace(
-  constraint: DesignNegativeSpace,
+  constraint: Required<DesignNegativeSpace>,
   parts: ReadonlyMap<string, RecipePart>,
 ): NegativeSpaceConstraint {
   const participantBounds = constraint.participants.map((id) => {
@@ -838,8 +843,9 @@ function lowerNegativeSpace(
     if (!part) fail('UNKNOWN_REFERENCE', `negativeSpace.${constraint.id}`, `неизвестный part ${id}`);
     return part.bbox;
   });
+  const exterior = constraint.kind === 'exterior-margin';
   let measured: number;
-  if (constraint.measurement === 'ink-bounds-to-canvas') {
+  if (exterior) {
     const bounds = unionBounds(participantBounds);
     measured = Math.min(bounds.minX, bounds.minY, 1 - bounds.maxX, 1 - bounds.maxY);
   } else {
@@ -851,9 +857,7 @@ function lowerNegativeSpace(
     measured = boundsSeparation(first, second);
   }
   try {
-    const proofParticipants = constraint.measurement === 'ink-bounds-to-canvas'
-      ? [...constraint.participants, 'canvas']
-      : [...constraint.participants];
+    const proofParticipants = exterior ? [...constraint.participants, 'canvas'] : [...constraint.participants];
     return deepFreeze(_negativeSpaceConstraint({
       kind: constraint.kind,
       requiredMinimum: constraint.minimum,
@@ -872,7 +876,7 @@ export function lowerDesignSpec(value: unknown): LoweredDesignSpec {
   return lowerParsedDesignSpec(parseDesignSpec(value));
 }
 
-function lowerParsedDesignSpec(spec: DesignSpec): LoweredDesignSpec {
+function lowerParsedDesignSpec(spec: ParsedDesignSpec): LoweredDesignSpec {
   if (spec.composition.kind === 'compound' && spec.parts.some(({ paint }) => paint.kind === 'stroke')) {
     fail('UNSUPPORTED_COMPOSITION', 'composition', 'compound поддерживает только fill; stroke требует layers или mask-subtract');
   }

@@ -61,7 +61,7 @@ export function beaconMaster({ variant, weight, opsz }, corner = 1) {
       : [{ id: 'signal-overlay', kind: 'overlay', partId: 'signal', targetPartIds: ['body'] }],
     negativeSpace: [{
       id: 'canvas-margin', kind: 'exterior-margin', minimum: 0.14,
-      participants: parts.map(part => part.id), measurement: 'ink-bounds-to-canvas',
+      participants: parts.map(part => part.id),
     }],
   };
 }

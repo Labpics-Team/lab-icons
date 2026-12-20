@@ -125,8 +125,10 @@ Paint: `{ kind: 'fill' }` либо
 
 ## Negative space
 
-Ограничение: `{ id, kind, minimum, participants, measurement }`.
+Ограничение: `{ id, kind, minimum, participants }`.
 `minimum` находится в `0..0.5`; participants — существующие части.
+Метод измерения следует из `kind`. Если в исходнике уже указано
+`measurement`, его значение должно совпасть с таблицей.
 
 | `kind` | `measurement` | Проверка |
 |---|---|---|
