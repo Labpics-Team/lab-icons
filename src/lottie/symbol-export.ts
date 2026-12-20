@@ -184,7 +184,9 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
     if (!Number.isFinite(op) || op >= Number.MAX_SAFE_INTEGER) throw new RangeError('Lottie duration exceeds its frame range');
     const { width, height, offset } = canvasBounds(timeline);
     const rgb = [1, 3, 5].map(index => Number.parseInt(color.slice(index, index + 2), 16) / 255);
-    const colorAlpha = color.length === 9 ? Number.parseInt(color.slice(7, 9), 16) / 255 : 1;
+    const colorAlpha = color.length === 9 ? Number.parseInt(color.slice(7, 9), 16) / 255 * 100 : 100;
+    // Theme only the real ink. Mask whites and blacks encode coverage, never color.
+    const tintColor = () => ({ ...fixed(rgb), sid: 'ink' });
     const scopes = new Map<string, number[]>();
     timeline.bindings.forEach(({ prepared }, index) => {
       const key = prepared.part.layer ? `layer:${prepared.part.layer}` : `part:${prepared.part.key}`;
@@ -208,7 +210,6 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
         if (!['evenodd', 'nonzero'].includes(prepared.path.fillRule) || prepared.strokeWidth !== undefined && (!Number.isFinite(prepared.strokeWidth) || prepared.strokeWidth <= 0)) fail('PAINT_UNSUPPORTED', 'Lottie needs an explicit fill rule or positive rounded stroke');
         const geometry = (p: number) => timeline.geometryAt(index, p);
         const pose = (p: number) => timeline.sample(p)[index]!;
-        const ink = isolated ? part.negative ? [0, 0, 0] : [1, 1, 1] : rgb;
         const ks = { ...identity(), a: prop(p => [...geometry(p).anchor, 0]),
           p: prop(p => { const { anchor, offsetX } = geometry(p); return [anchor[0] + offset[0]! + offsetX + pose(p).x, anchor[1] + offset[1]! + pose(p).y, 0]; }),
           r: prop(p => [pose(p).rotate]),
@@ -218,9 +219,10 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
         const startContours = timeline.geometry[index] && terminalFrame ? contoursOf(start) : contours;
         if (contours.length !== startContours.length || contours.some((contour, i) => contour.v.length !== startContours[i]!.v.length)) fail('TOPOLOGY_UNSUPPORTED', 'Lottie transition requires corresponding contour vertices');
         if (prepared.strokeWidth === undefined && contours.some(contour => !contour.c)) fail('OPEN_CONTOUR_UNSUPPORTED', 'An open path requires an explicit stroke');
-        const paintOpacity = isolated ? 100 : colorAlpha * 100;
-        const paint = prepared.strokeWidth === undefined ? { ty: 'fl', c: fixed(ink), o: fixed(paintOpacity), r: prepared.path.fillRule === 'evenodd' ? 2 : 1 }
-          : { ty: 'st', c: fixed(ink), o: fixed(paintOpacity), w: prop(p => [geometry(p).strokeWidth!]), lc: prepared.path.stroke?.linecap === 'butt' ? 1 : 2, lj: 2 };
+        const c = isolated ? fixed(part.negative ? [0, 0, 0] : [1, 1, 1]) : tintColor();
+        const o = fixed(isolated ? 100 : colorAlpha);
+        const paint = prepared.strokeWidth === undefined ? { ty: 'fl', c, o, r: prepared.path.fillRule === 'evenodd' ? 2 : 1 }
+          : { ty: 'st', c, o, w: prop(p => [geometry(p).strokeWidth!]), lc: prepared.path.stroke?.linecap === 'butt' ? 1 : 2, lj: 2 };
         const shape = layer(part.id, { ks, shapes: [...contours.map((contour, i) => ({ ty: 'sh', nm: part.id,
           ks: startContours === contours ? fixed(contour) : { a: 1, k: [
             { t: 0, s: [startContours[i]], e: [structuredClone(contour)], i: { x: 1, y: 1 }, o: { x: 0, y: 0 } }, { t: terminalFrame, s: [contour] }] } })), paint] });
@@ -240,7 +242,7 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
         assets.push({ id, w: width, h: height, layers: ordered });
         const matte = layer(id, { ty: 0, td: 1, refId: id, w: width, h: height });
         const tint = layer(`${id}.ink`, { tt: 3, shapes: [
-          { ty: 'rc', p: fixed([width / 2, height / 2]), s: fixed([width, height]), r: fixed(0) }, { ty: 'fl', c: fixed(rgb), o: fixed(colorAlpha * 100), r: 1 }] });
+          { ty: 'rc', p: fixed([width / 2, height / 2]), s: fixed([width, height]), r: fixed(0) }, { ty: 'fl', c: tintColor(), o: fixed(colorAlpha), r: 1 }] });
         // SVG applies group alpha after its coverage mask. Applying it inside
         // the matte changes 8-bit compositing (e.g. alpha 70 becomes 71 at .75).
         const painted = `${id}.painted`;
@@ -249,8 +251,9 @@ export function exportSymbolLottie(symbol: IconSymbol, request: LottieExportRequ
           ks: { ...identity(), o: prop(p => [groupAlpha(p) * 100]) } }));
       } else layers.unshift(...ordered);
     }
-    const animation: LottieAnimation = { v: '5.13.0', fr: rate, ip: 0, op, w: width, h: height,
-      nm: `${timeline.last.selected.id}/${timeline.last.variant}`, ddd: 0, assets, layers,
+    const animation: LottieAnimation & { slots: { ink: { p: ReturnType<typeof fixed> } } } =
+      { v: '5.13.0', fr: rate, ip: 0, op, w: width, h: height,
+      nm: `${timeline.last.selected.id}/${timeline.last.variant}`, ddd: 0, assets, layers, slots: { ink: { p: fixed(rgb) } },
       meta: { labIcons: { profile, icon: timeline.last.selected.id, variant: timeline.last.variant, logicalViewBox: [0, 0, 24, 24], offset,
         durationMs: timeline.duration, terminalFrame, terminalHoldFrames: op - terminalFrame, gesture: timeline.gestureName ?? null,
         from: timeline.gesture ? timeline.from : 0, to: timeline.gesture ? timeline.to : 0 } } };
