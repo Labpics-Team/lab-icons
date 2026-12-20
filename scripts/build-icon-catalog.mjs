@@ -17,9 +17,12 @@ export async function buildIconCatalog({ repo = root, outDir = join(repo, 'previ
     const symbol = (await import(pathToFileURL(join(repo, 'dist/symbols', `${id}.js`)).href)).default;
     const families = Object.entries(source.stateFamilies).flatMap(([family, states]) =>
       Object.entries(states).filter(([, member]) => member === id).map(([state]) => ({ family, state })));
-    entries.push({ id, families, animated: ['outline', 'filled'].some(variant =>
-      Object.keys(symbol.semantics?.variants[variant].effects ?? {}).length > 0) });
-    for (const variant of ['outline', 'filled']) writeFileSync(join(outDir, 'icons', `${id}-${variant}.svg`), symbol[variant]);
+    const motionVariants = [];
+    for (const variant of ['outline', 'filled']) {
+      if (Object.keys(symbol.semantics?.variants[variant].effects ?? {}).length) motionVariants.push(variant);
+      writeFileSync(join(outDir, 'icons', `${id}-${variant}.svg`), symbol[variant]);
+    }
+    entries.push({ id, families, motionVariants });
   }
   const scratch = mkdtempSync(join(repo, '.catalog-build-'));
   try {
