@@ -7779,8 +7779,8 @@
    ]
   },
   "dist/render/index.d.ts": {
-   "baselineBytes": 3908,
-   "baselineGzipBytes": 1306,
+   "baselineBytes": 3900,
+   "baselineGzipBytes": 1293,
    "maxBytes": 3908,
    "maxGzipBytes": 1306,
    "allowedModules": [],
@@ -7789,8 +7789,8 @@
    ]
   },
   "dist/render/index.js": {
-   "baselineBytes": 6548,
-   "baselineGzipBytes": 2919,
+   "baselineBytes": 6829,
+   "baselineGzipBytes": 3038,
    "maxBytes": 8990,
    "maxGzipBytes": 3277,
    "allowedModules": [

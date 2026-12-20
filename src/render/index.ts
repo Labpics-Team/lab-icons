@@ -92,8 +92,7 @@ export interface RenderIconOptions {
   readonly timeZone?: string;
 }
 
-/** Pure SVG rendering: no DOM, clocks, observers or runtime SVG parser. */
-export function renderIcon(symbol: IconSymbol, options: RenderIconOptions = {}): string {
+function renderSvg(symbol: IconSymbol, options: RenderIconOptions): string {
   const { selected, data, variant, size, weight, opsz, position, parts } = resolveIconRequest(symbol, options);
   // The source support at its source size returns the existing SVG literal.
   if (selected[variant] && weight === data.axes.weight[1] && opsz === data.axes.opsz[1] && size === data.axes.opsz[1]) return selected[variant];
@@ -105,4 +104,14 @@ export function renderIcon(symbol: IconSymbol, options: RenderIconOptions = {}):
     svg += `<path d="${opticalPathData(path, sampleOpticalPath(path, position))}" fill-rule="${path.fillRule}"/>`;
   }
   return `${svg}</svg>`;
+}
+
+/** Pure SVG. Scope masks for inline reuse. */
+export function renderIcon(symbol: IconSymbol, options: RenderIconOptions = {}, instanceId?: string): string {
+  const svg = renderSvg(symbol, options);
+  if (instanceId === undefined) return svg;
+  if (typeof instanceId !== 'string' || !instanceId) throw new TypeError('Invalid inline SVG instance ID');
+  const scope = Array.from(instanceId, char => char.codePointAt(0)!.toString(16)).join('.');
+  // Match only the library's own definitions and references, including source SVGs.
+  return svg.replace(/(<mask id="| mask="url\(#)(lab-icons?-)/g, `$1lab-inline-${scope}-$2`);
 }
