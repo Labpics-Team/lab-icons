@@ -7,6 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { build } from 'esbuild';
 import { unzipSync } from 'fflate';
+import { exportLottie } from '@labpics/icons/lottie';
+import calendar from '@labpics/icons/states/calendar';
 import clockSymbol from '@labpics/icons/symbols/time';
 import notification from '@labpics/icons/symbols/notifications-unread';
 import { parseDocumentation } from './lib/docs-markdown.js';
@@ -524,10 +526,21 @@ try {
   assert.equal(new URL(page.url()).searchParams.get('icon'), 'calendar-number');
   assert.equal(await page.locator('.symbol-tile[aria-pressed="true"]').getAttribute('data-id'), 'calendar-number');
   await page.screenshot({ path: join(output, 'calendar.png') });
-  await page.locator('#date').fill('2026-11-18');
-  await page.locator('#date').dispatchEvent('change');
-  assert.match(await page.locator('#import-code').textContent(), /2026-11-18/);
-  await page.locator('#date').fill(''); await page.locator('#date').dispatchEvent('change');
+  await page.locator('[data-variant="filled"]').click();
+  await change('size', 16); await change('weight', 560); await change('color', '#236653');
+  await page.locator('#date').fill('');
+  await page.locator('#date').fill('2026-11-07');
+  assert.match(await page.locator('#import-code').textContent(), /2026-11-07/);
+  await page.locator('#animation').selectOption('transition');
+  const calendarOptics = { variant: 'filled', size: 16, weight: 560, opsz: 'auto', state: 'date' };
+  const expectedCalendar = exportLottie(calendar, {
+    color: '#236653', duration: 1000,
+    transition: { from: calendarOptics, to: { ...calendarOptics, date: new Date('2026-11-07T12:00:00Z'), timeZone: 'UTC' } },
+  });
+  assert(expectedCalendar.ok);
+  assert((await download('lottie')).bytes.equals(Buffer.from(JSON.stringify(expectedCalendar.animation))),
+    'Adding a date must animate from the original calendar master, not the already dated calendar');
+  await page.locator('#date').fill('');
   await page.locator('[data-id="calendar-clear"]').click(); await ready();
   assert.equal(await page.locator('#symbol-name').textContent(), 'calendar-clear');
   assert.equal(await page.locator('#stage svg').count(), 1);
