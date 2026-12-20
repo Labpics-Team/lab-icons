@@ -49,9 +49,9 @@ function stop() {
   $('play-label').textContent = 'Воспроизвести';
 }
 function clearClip() { stop(); clip?.stop(); clip = undefined; progress(); }
-function currentEffects() {
+function currentEffects(appearance: IconVariant = variant) {
   const selected = options.state && symbol?.semantics?.states?.[options.state];
-  return (selected && selected.semantics || symbol?.semantics)?.variants[variant].effects ?? {};
+  return (selected && selected.semantics || symbol?.semantics)?.variants[appearance].effects ?? {};
 }
 function updateAnimationChoices() {
   const animation = select('animation');
@@ -71,10 +71,17 @@ function apply(next: RenderIconOptions) {
   const same = sameContent(options, next);
   const from = transitionFrom && !sameContent(transitionFrom, options) ? transitionFrom : undefined;
   const animation = select('animation').value;
-  const frame = same && options.variant === next.variant && animation &&
-    (animation !== 'transition' || from) ? position : undefined;
+  const changedVariant = options.variant !== next.variant;
+  const frame = same && animation && (animation === 'transition'
+    ? !changedVariant && from
+    : Object.hasOwn(currentEffects(next.variant), animation)) ? position : undefined;
   if (frame === undefined) clearClip();
-  else { clip?.stop(); clip = undefined; }
+  else {
+    // The other variant owns its tempo. Keep the pose without reusing the old clock.
+    if (changedVariant) stop();
+    clip?.stop();
+    clip = undefined;
+  }
   // Tailor both endpoints of a content change without replacing its source pose.
   transitionFrom = from && same ? { ...next, state: from.state, date: from.date, timeZone: from.timeZone } : options;
   options = { ...next };
@@ -182,12 +189,12 @@ async function choose(id: string, requestedFamily?: string, present = true) {
     $('inspector').setAttribute('aria-busy', 'false');
   }
 }
-function prepareClip(startOnly = false) {
+function prepareClip(snapshot?: number) {
   if (!mounted) return;
   const animation = select('animation').value;
   mounted.set(animation === 'transition' && transitionFrom ? transitionFrom : options, { duration: 0 });
-  if (startOnly) {
-    if (animation !== 'transition') mounted.effect(animation, { to: 0, duration: 0 });
+  if (snapshot !== undefined) {
+    if (animation !== 'transition') mounted.effect(animation, { to: snapshot, duration: 0 });
     clip = undefined;
     return;
   }
@@ -204,8 +211,14 @@ function ensureClip() {
 }
 function seek(value: number) {
   ensureClip();
-  if (value === 0 && clip?.duration === 0) prepareClip(true);
-  else if (clip) clip.seek(value * clip.duration);
+  if (clip?.duration === 0) {
+    const animation = select('animation').value;
+    const effect = animation === 'transition' ? undefined : currentEffects()[animation];
+    // An explicit gesture snapshot does not need a motion clock. Elapsed hours
+    // are not normalized progress, so their reduced clip keeps its endpoint.
+    if (value === 0 || (value < 1 && effect && effect.parameter !== 'elapsed-hours')) prepareClip(value);
+    else value = 1;
+  } else if (clip) clip.seek(value * clip.duration);
   progress(value);
 }
 function play(reverse = false) {
@@ -213,15 +226,15 @@ function play(reverse = false) {
   if (driver && !reverse) { stop(); return; }
   stop();
   // The range rounds to its step, including to an endpoint before the last frame.
-  let start = position ?? 0, end = reverse ? 0 : 1;
-  if (!clip || start === end) { clip?.stop(); clip = undefined; start = reverse ? 1 : 0; }
+  let start = position ?? (reverse ? 1 : 0), end = reverse ? 0 : 1;
+  if (start === end) { clip?.stop(); clip = undefined; start = reverse ? 1 : 0; }
   // Preparation applies the current reduced-motion choice. Check that clip's
   // timing before choosing an immediate endpoint or creating a driver.
   ensureClip();
   if (!clip) return;
   const duration = clip.duration;
   if (duration === 0) {
-    if (reverse) prepareClip(true);
+    if (reverse) prepareClip(0);
     clip = undefined; progress(end); return;
   }
   seek(start);
@@ -298,9 +311,9 @@ select('animation').onchange = () => {
   updateDetail();
 };
 input('reduce-motion').onchange = () => {
-  if (!input('reduce-motion').checked) return;
+  if (!input('reduce-motion').checked || !select('animation').value) return;
   if (driver) driver.finish();
-  else { stop(); clip?.finish(); progress(1); }
+  else { stop(); seek(1); }
 };
 $('play').onclick = () => play(); $('reverse').onclick = () => play(true);
 input('progress').oninput = () => { stop(); seek(Number(input('progress').value)); };

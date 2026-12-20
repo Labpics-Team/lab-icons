@@ -242,7 +242,27 @@ try {
   await change('color', '#236653');
   assert.equal(await geometry(), partGeometry, 'Recoloring must keep the actual draw phase');
   assert((await filledPreview.screenshot()).equals(partial), 'Repainting the live preview must not change its partial cutout');
+  const filledPose = (await download('svg')).bytes;
+  await page.locator('[data-variant="outline"]').click();
+  const outlinedPose = (await download('svg')).bytes;
+  await change('progress', .437);
+  assert(outlinedPose.equals((await download('svg')).bytes),
+    'Changing to another variant with the same gesture must preserve the exported frame');
+  await page.locator('[data-variant="filled"]').click();
+  assert(filledPose.equals((await download('svg')).bytes), 'Changing back must restore the same drawn pose');
+  await change('progress', .5);
+  const middlePose = (await download('svg')).bytes;
+  await page.locator('[data-variant="outline"]').click();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.locator('[data-variant="filled"]').click();
+  assert(middlePose.equals((await download('svg')).bytes),
+    'A paused gesture must keep its static SVG frame when the system requests reduced motion');
+  await page.locator('#reduce-motion').check();
+  const reducedEnd = (await download('svg')).bytes;
+  await page.locator('#reduce-motion').uncheck();
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await change('progress', 1);
+  assert(reducedEnd.equals((await download('svg')).bytes), 'The preview reduction switch must finish an explicit snapshot');
   assert(!partial.equals(intact) && !partial.equals(await filledPreview.screenshot()),
     'The preview must already show a partial cutout, not just its start or end');
   await change('progress', 0);
