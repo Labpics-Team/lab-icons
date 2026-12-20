@@ -108,7 +108,26 @@ async function run() {
       if (progress === 1) assert(ink > 0, 'terminal pose must be visible');
     }
     assert(new Set(inks).size > 1, 'setFrame must change the rendered pose');
-    if (symbol === checkmark) assert(variant === 'filled' ? inks[0] > inks.at(-1) : inks[0] < inks.at(-1), 'draw must subtract in Filled and add in Outline');
+    if (symbol === checkmark) {
+      assert(variant === 'filled' ? inks[0] > inks.at(-1) : inks[0] < inks.at(-1), 'draw must subtract in Filled and add in Outline');
+      // Black visible ink is indistinguishable by RGB from a black cutout.
+      // Compare a live recolor on the held frame with its separately exported reference.
+      const color = '#e9ecf55e', target = [233 / 255, 236 / 255, 245 / 255];
+      const other = exportLottie(symbol, { ...request, variant, color });
+      assert(other.ok, 'The same pose must export in the alternate theme');
+      const reference = await mount(JSON.stringify(other.animation), width, height);
+      const frame = animation.meta.labIcons.terminalFrame * .437;
+      zip.player.setFrame(frame);
+      reference.player.setFrame(frame);
+      const held = zip.player.currentFrame, before = readPixels(zip.canvas);
+      assert(zip.player.getSlotType('ink') === 'color' && zip.player.setColorSlot('ink', target), 'The installed player must accept the visible ink slot');
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const after = readPixels(zip.canvas);
+      assert(zip.player.currentFrame === held && comparePixels(after, readPixels(reference.canvas)).maximum === 0 &&
+        after.some((value, i) => value !== before[i]) && after.every((value, i) => i % 4 !== 3 || value === before[i]),
+      'Changing the theme must recolor the held frame without changing its cutout, alpha or time');
+      reference.dispose();
+    }
     zip.dispose(); json.dispose();
   }
   // An ordinary player fits the archive to the app's slot, not to logicalViewBox.
