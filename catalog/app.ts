@@ -182,11 +182,16 @@ async function choose(id: string, requestedFamily?: string, present = true) {
     $('inspector').setAttribute('aria-busy', 'false');
   }
 }
-function prepareClip() {
+function prepareClip(startOnly = false) {
   if (!mounted) return;
   const animation = select('animation').value;
-  const reducedMotion = input('reduce-motion').checked || preference.matches;
   mounted.set(animation === 'transition' && transitionFrom ? transitionFrom : options, { duration: 0 });
+  if (startOnly) {
+    if (animation !== 'transition') mounted.effect(animation, { to: 0, duration: 0 });
+    clip = undefined;
+    return;
+  }
+  const reducedMotion = input('reduce-motion').checked || preference.matches;
   clip = animation === 'transition'
     ? mounted.set(options, { duration: transitionDuration, reducedMotion })
     : mounted.effect(animation, { reducedMotion });
@@ -199,7 +204,8 @@ function ensureClip() {
 }
 function seek(value: number) {
   ensureClip();
-  if (clip) clip.seek(value * clip.duration);
+  if (value === 0 && clip?.duration === 0) prepareClip(true);
+  else if (clip) clip.seek(value * clip.duration);
   progress(value);
 }
 function play(reverse = false) {
@@ -215,10 +221,7 @@ function play(reverse = false) {
   if (!clip) return;
   const duration = clip.duration;
   if (duration === 0) {
-    if (reverse) {
-      mounted.set(select('animation').value === 'transition' && transitionFrom ? transitionFrom : options, { duration: 0 });
-      if (select('animation').value !== 'transition') mounted.effect(select('animation').value, { to: 0, duration: 0, reducedMotion: true });
-    }
+    if (reverse) prepareClip(true);
     clip = undefined; progress(end); return;
   }
   seek(start);
@@ -285,7 +288,12 @@ input('date').onchange = () => {
   const { date, timeZone, ...rest } = options;
   apply(input('date').value ? { ...rest, date: new Date(`${input('date').value}T12:00:00Z`), timeZone: 'UTC' } : rest);
 };
-select('animation').onchange = () => { clearClip(); if (mounted) mounted.set(options, { duration: 0 }); updateAnimationChoices(); updateDetail(); };
+select('animation').onchange = () => {
+  clearClip(); updateAnimationChoices();
+  if (select('animation').value) seek(0);
+  else mounted?.set(options, { duration: 0 });
+  updateDetail();
+};
 input('reduce-motion').onchange = () => {
   if (!input('reduce-motion').checked) return;
   if (driver) driver.finish();
