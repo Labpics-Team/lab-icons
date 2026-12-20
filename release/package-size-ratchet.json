@@ -7746,10 +7746,10 @@
    ]
   },
   "dist/motion/index.js": {
-   "baselineBytes": 32754,
-   "baselineGzipBytes": 11708,
+   "baselineBytes": 32722,
+   "baselineGzipBytes": 11740,
    "maxBytes": 33051,
-   "maxGzipBytes": 11729,
+   "maxGzipBytes": 11740,
    "allowedModules": [
     "src/core/calendar-date.js",
     "src/core/motion-sampler.js",

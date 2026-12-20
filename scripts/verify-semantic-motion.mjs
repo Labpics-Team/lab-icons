@@ -14,7 +14,7 @@ import reload from '@labpics/icons/symbols/reload';
 import check from '@labpics/icons/symbols/checkmark';
 import status from '@labpics/icons/states/status';
 import notifications from '@labpics/icons/symbols/notifications';
-import volume from '@labpics/icons/symbols/volume-high';
+import volume from '@labpics/icons/states/volume';
 import mic from '@labpics/icons/states/microphone';
 import direction from '@labpics/icons/states/direction';
 const assert = (value, message) => { if (!value) throw new Error(message); };
@@ -67,6 +67,37 @@ near(Number(levels.element.querySelector('[data-part="wave-far"]').getAttribute(
 lower.finish(); await lower.finished;
 levels.effect('level',{to:0.5,reducedMotion:true});
 assert(levels.element.querySelector('[data-part="speaker"]').getAttribute('opacity')==='1','level changed speaker');
+
+const optics = { state:'high', variant:'filled', size:16, weight:410 };
+const tailored = add(volume, optics);
+const wave = id => tailored.element.querySelector('[data-part="wave-'+id+'"]');
+const opacity = id => Number(wave(id).getAttribute('opacity'));
+const nearWave = wave('near'), firstGeometry = nearWave.getAttribute('d');
+tailored.effect('level',{to:.1,duration:0});
+const settledOptics = tailored.set({...optics,size:18,weight:440},{duration:1000});
+settledOptics.finish(); await settledOptics.finished;
+near(opacity('near'),.3,'Optical changes must not restore the full volume');
+near(opacity('middle'),0,'After settling only the first wave is visible');
+
+const louder = tailored.effect('level',{to:.25,duration:1000}); louder.pause(); louder.seek(220);
+const inFlight = tailored.set({...optics,size:20,weight:510},{duration:1000}); inFlight.pause(); inFlight.seek(350);
+const intermediateGeometry = nearWave.getAttribute('d');
+const retuned = tailored.set({...optics,size:24,weight:557},{duration:1000}); retuned.pause();
+assert((await inFlight.finished).status==='stopped','An older optical transition overwrote the new one');
+assert(louder.state==='paused'&&nearWave.getAttribute('d')===intermediateGeometry,'Retuning interrupted the gesture or snapped the geometry');
+for(const [time,level] of [[440,.498],[850,.6825]]) {
+  louder.seek(time);
+  near(opacity('near'),level,'The first wave must follow the same increase after retuning');
+  near(opacity('middle'),0,'A small increase must not play another wave');
+}
+retuned.finish(); await retuned.finished;
+assert(wave('near')===nearWave && nearWave.getAttribute('d')!==firstGeometry,'Retuning did not update the existing part');
+tailored.setState('mute',{duration:0});
+assert((await louder.finished).status==='stopped' && !wave('near'),'A new state retained the previous gesture');
+tailored.setState('high',{duration:0});
+near(opacity('middle'),1,'Returning from mute must restore authored full volume');
+tailored.dispose();
+
 const disabled = add(mic); disabled.setState('off',{reducedMotion:true});
 const slash = disabled.effect('draw',{duration:1000}); slash.pause(); slash.seek(500);
 const arrow = add(direction);
@@ -90,6 +121,27 @@ for(let replay=0;replay<2;replay++) {
   assert(redraw.element.querySelector(':scope > path').getAttribute('mask').startsWith('url('),'draw replay lost its mask');
   run.finish(); await run.finished;
 }
+const opticalDraw = {size:16,weight:410,variant:'outline'};
+const overlapping = add(check,opticalDraw);
+const mark = overlapping.element.querySelector('[data-part="confirmation-mark"]');
+const reveal = () => Number(overlapping.element.querySelector('mask path').getAttribute('stroke-dashoffset'));
+overlapping.effect('draw',{to:.25,duration:0});
+const resetting = {...opticalDraw,state:'unselected',weight:470};
+const restoreDraw = overlapping.set(resetting,{duration:1000}); restoreDraw.pause(); restoreDraw.seek(500);
+const presence = overlapping.effect('presence',{to:.75,duration:1000}); presence.pause(); presence.seek(250);
+near(reveal(),.375,'The requested drawing reset must be in flight');
+const previousOutline = mark.getAttribute('d');
+overlapping.set({...resetting,size:24,weight:557},{duration:0});
+const adjustedOutline = mark.getAttribute('d');
+assert(previousOutline!==adjustedOutline && restoreDraw.state==='paused' && presence.state==='paused','An optical resize must not take another channel');
+near(reveal(),.375,'Instant optics snapped the in-flight drawing reset');
+restoreDraw.seek(750);
+near(reveal(),.1875,'Optics must not replace the earlier semantic reset');
+assert(mark.getAttribute('d')===adjustedOutline,'The old state transition overwrote the new optics');
+restoreDraw.finish(); await restoreDraw.finished;
+assert(mark.getAttribute('mask')==='' && presence.state==='paused','The requested full mark disappeared or rewound');
+overlapping.dispose();
+
 const reducedBefore = values; rotate.effect('cycle',{reducedMotion:true});
 assert(values===reducedBefore,'reduced motion created a clock');
 const repeat = rotate.effect('cycle',{duration:1000}); repeat.pause(); repeat.seek(500);

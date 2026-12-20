@@ -1,4 +1,4 @@
-import type { IconSymbol, RenderIconOptions, SymbolGesture, SymbolPart, SymbolTrack, SymbolVariantSemantics } from '../render/index.js';
+import type { IconSymbol, RenderIconOptions, SymbolGesture, SymbolTrack, SymbolVariantSemantics } from '../render/index.js';
 import { resolveSymbolPose, symbolGeometryTransition, type PreparedSymbolPart } from '../render/pose.js';
 import { opticalPathData } from '../render/optical-grid.js';
 import type { SymbolMotionRuntime, SymbolPlayback } from './execution.js';
@@ -24,7 +24,7 @@ export interface MountedIcon {
   dispose(): void;
 }
 type Layer = { paint: SVGRectElement; mask: SVGMaskElement; parts: Set<Paint>; alpha: number };
-type Paint = { element: SVGPathElement; geometry: PreparedSymbolPart; part: SymbolPart; alpha: number; opacity: number; x: number; y: number; rotate: number; draw: number; layer?: Layer; guide?: SVGPathElement; mask?: SVGMaskElement };
+type Paint = { element: SVGPathElement; geometry: PreparedSymbolPart; alpha: number; opacity: number; x: number; y: number; rotate: number; draw: number; layer?: Layer; guide?: SVGPathElement; mask?: SVGMaskElement; reset?: Set<keyof typeof rest> | undefined };
 const ns = 'http://www.w3.org/2000/svg';
 // Independently bundled clients can mount masks in the same document.
 let maskNamespace: string | undefined, nextMask = 0;
@@ -52,9 +52,9 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
   const definitions = document.createElementNS(ns, 'defs'); element.append(definitions);
   const paints = new Map<string, Paint>();
   const layers = new Map<string, Layer>();
-  const active = new Map<string, { playback: SymbolPlayback; release: () => void }>();
-  const phases = new Map<string, number>();
-  const stateChannels = new Map<Paint, Set<keyof typeof rest>>();
+  type Channel = 'state' | 'optics' | 'effect';
+  const active: Partial<Record<Channel, () => void>> = {};
+  const phases = new Map<SymbolGesture, number>();
   let options = initial, disposed = false, epoch = 0;
   let semantics: SymbolVariantSemantics;
 
@@ -64,9 +64,9 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
     if (!Number.isFinite(duration) || duration < 0) throw new RangeError('Icon duration must be finite and nonnegative');
     return request.reducedMotion || root.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : duration;
   }
-  function stop(channel: string) { active.get(channel)?.release(); }
-  function play(channel: string, duration: number, write: (progress: number) => void, done = () => {}) {
-    stop(channel);
+  function stopAll() { for (const release of Object.values(active)) release(); }
+  function play(channel: Channel, duration: number, write: (progress: number) => void, done = () => {}) {
+    active[channel]?.();
     if (duration === 0) {
       write(1); done();
       return { state: 'finished' as const, duration: 0, finished: Promise.resolve({ status: 'finished' as const }),
@@ -77,17 +77,16 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
     write(0);
     const clock = runtime.value(0);
     let released = false;
-    let unsubscribe = () => {};
+    const unsubscribe = clock.subscribe(progress => { if (!released && !disposed) write(progress); });
     const release = () => {
       if (released) return;
       released = true; unsubscribe(); clock.dispose();
-      if (active.get(channel)?.release === release) active.delete(channel);
+      if (active[channel] === release) delete active[channel];
     };
-    unsubscribe = clock.subscribe(progress => { if (!released && !disposed) write(progress); });
     let playback: SymbolPlayback;
     try { playback = clock.animate(1, { duration, ease: 'linear', reducedMotion: 'user' }); }
     catch (error) { release(); throw error; }
-    active.set(channel, { playback, release });
+    active[channel] = release;
     const finished = playback.finished.then(result => {
       if (!released && !disposed && result.status === 'finished') { write(1); done(); }
       return result;
@@ -113,11 +112,13 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
       if (layer && paint.draw < 1) layer.mask.setAttribute('width', layer.mask.getAttribute('width')!);
     }
   }
-  function addPaint(geometry: PreparedSymbolPart, d: string, fillRule: string): Paint {
+  function addPaint(geometry: PreparedSymbolPart): Paint {
     const part = geometry.part;
-    const path = document.createElementNS(ns, 'path'); path.setAttribute('d', d); path.setAttribute('fill-rule', fillRule);
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', opticalPathData(geometry, geometry.coordinates, geometry.contours));
+    path.setAttribute('fill-rule', geometry.path.fillRule);
     path.setAttribute('data-part', part.id);
-    const paint: Paint = { element: path, geometry, part, alpha: 0, opacity: 1, x: 0, y: 0, rotate: 0, draw: 1 };
+    const paint: Paint = { element: path, geometry, alpha: 0, ...rest };
     if (part.draw) {
       const mask = coverageMask(document);
       const guide = document.createElementNS(ns, 'path');
@@ -143,25 +144,27 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
   function set(next: RenderIconOptions, transition: IconTransitionOptions = {}) {
     alive();
     const duration = timing(transition, 180), resolved = resolveSymbolPose(symbol, next);
-    // All dependent motion releases before any next-state DOM mutation.
-    for (const channel of [...active.keys()]) stop(channel);
-    const generation = ++epoch;
-    phases.clear(); stateChannels.clear();
+    // Optics reproject an existing normalized gesture; semantic changes reset it.
+    const retune = semantics === resolved.semantic && options.state === next.state &&
+      (['size', 'weight', 'opsz'] as const).some(key => options[key] !== next[key]) &&
+      ![...phases.keys()].some(gesture => gesture.parameter);
+    if (!retune) { stopAll(); phases.clear(); epoch++; }
+    const generation = epoch;
     options = { ...next, ...(next.date !== undefined && { date: new Date(Date.prototype.getTime.call(next.date)) }) };
     semantics = resolved.semantic;
     element.setAttribute('width', String(resolved.size)); element.setAttribute('height', String(resolved.size));
-    const desired = new Set<string>(), starts = new Map<Paint, typeof rest & { alpha: number }>();
-    const geometryTransitions = new Map<Paint, NonNullable<ReturnType<typeof symbolGeometryTransition>>>();
+    const desired = new Set<string>(), starts: [Paint, typeof rest & { alpha: number }, boolean][] = [];
+    const geometryTransitions: [Paint, NonNullable<ReturnType<typeof symbolGeometryTransition>>][] = [];
     for (const prepared of resolved.paints) {
-      const { part, path, commands, coordinates, contours, strokeWidth } = prepared;
-      const d = opticalPathData({ commands, coordinates }, coordinates, contours);
+      const { part, path, strokeWidth } = prepared;
       const key = part.key; desired.add(key);
       let paint = paints.get(key);
-      if (!paint) { paint = addPaint(prepared, d, path.fillRule); paints.set(key, paint); }
+      if (!paint) { paint = addPaint(prepared); paints.set(key, paint); }
       else {
         const geometry = symbolGeometryTransition(paint.geometry, prepared);
-        if (geometry) geometryTransitions.set(paint, geometry);
-        paint.part = part; paint.geometry = prepared; paint.element.setAttribute('data-part', part.id);
+        if (geometry) geometryTransitions.push([paint, geometry]);
+        paint.geometry = geometry?.value ?? prepared;
+        paint.element.setAttribute('data-part', part.id);
       }
       if (strokeWidth !== undefined) {
         paint.element.setAttribute('fill', 'none');
@@ -169,19 +172,26 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
         paint.element.setAttribute('stroke-width', String(strokeWidth));
         paint.element.setAttribute('stroke-linecap', path.stroke?.linecap ?? 'round'); paint.element.setAttribute('stroke-linejoin', 'round');
       }
-      stateChannels.set(paint, new Set(poseChannels));
     }
-    for (const paint of paints.values()) starts.set(paint, { alpha: paint.alpha, opacity: paint.opacity,
-      x: paint.x, y: paint.y, rotate: paint.rotate, draw: paint.draw });
+    if (!retune) for (const [key, paint] of paints) {
+      const { alpha, opacity, x, y, rotate, draw } = paint;
+      const present = desired.has(key);
+      starts.push([paint, { alpha, opacity, x, y, rotate, draw }, present]);
+      paint.reset = present ? new Set(poseChannels) : undefined;
+    }
     const write = (progress: number) => {
-      for (const [paint, start] of starts) {
-        sampleSymbolTransition(paint, start, desired.has(paint.part.key), progress, stateChannels.get(paint));
+      for (const [paint, start, present] of starts) {
+        sampleSymbolTransition(paint, start, present, progress, paint.reset);
       }
       for (const [paint, geometry] of geometryTransitions) {
-        const value = geometry.sample(progress); paint.geometry = value;
+        // A later retune can take the path without stopping the semantic fade.
+        if (paint.geometry !== geometry.value) continue;
+        const value = geometry.sample(progress);
         paint.element.setAttribute('d', opticalPathData(value, value.coordinates, value.contours));
         if (value.strokeWidth !== undefined) paint.element.setAttribute('stroke-width', String(value.strokeWidth));
+        if (retune) writePaint(paint);
       }
+      if (retune) return;
       // A shared shell stays opaque while old/new contents fade within its coverage.
       // When every part fades together, the full layer (including holes) fades once.
       for (const layer of layers.values()) {
@@ -189,17 +199,17 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
         for (const paint of layer.parts) layer.alpha = Math.max(layer.alpha, paint.alpha);
         layer.paint.setAttribute('opacity', String(layer.alpha));
       }
-      for (const paint of starts.keys()) writePaint(paint);
+      for (const [paint] of starts) writePaint(paint);
     };
     const done = () => {
-      if (generation !== epoch) return;
+      if (retune || generation !== epoch) return;
       for (const [key, paint] of paints) if (!desired.has(key)) {
         paint.element.remove(); paint.mask?.remove(); paints.delete(key);
         paint.layer?.parts.delete(paint);
       }
       for (const [key, layer] of layers) if (!layer.parts.size) { layer.mask.remove(); layer.paint.remove(); layers.delete(key); }
     };
-    return play('state', duration, write, done);
+    return play(retune ? 'optics' : 'state', duration, write, done);
   }
   function effect(name: string, request: IconEffectOptions = {}) {
     alive();
@@ -212,7 +222,7 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
     const referencePaint = referencePart && paints.get(referencePart.key);
     const current = reference && referencePaint
       ? (referencePaint[reference.property] - reference.stops[0]![1]) / (reference.stops.at(-1)![1] - reference.stops[0]![1])
-      : phases.get(name);
+      : phases.get(gesture);
     const duration = timing(request, gesture.duration), to = request.to ?? (linear ? (current ?? gesture.rest) + 1 : 1);
     if (!Number.isFinite(to) || !linear && (to < 0 || to > 1)) throw new RangeError(linear ? 'Elapsed hours must be finite' : 'Icon effect endpoint must be between 0 and 1');
     const replay = !linear && request.to === undefined && (current === undefined || current === 1);
@@ -222,7 +232,7 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
       const paint = part && paints.get(part.key);
       if (!paint) throw new Error(`Missing semantic paint: ${track.partId}`);
       // An effect takes over only its own channels; the state may still finish fading.
-      stateChannels.get(paint)?.delete(track.property);
+      paint.reset?.delete(track.property);
       const base = sample(track, from, linear);
       if (!Number.isFinite(sample(track, to, linear))) throw new RangeError('Icon effect endpoint exceeds its finite coordinates');
       const delta = paint[track.property] - base;
@@ -231,10 +241,9 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
         ? 360 * Math.round(delta / 360) : 0;
       return { track, paint, turns, correction: replay ? 0 : delta - turns };
     });
-    phases.set(name, from);
     return play('effect', duration, progress => {
       const phase = from + (to - from) * progress;
-      phases.set(name, phase);
+      phases.set(gesture, phase);
       for (const { track, paint, turns, correction } of bindings) {
         paint[track.property] = sampleSymbolEffectValue(track, phase, progress, correction, turns, linear);
         writePaint(paint);
@@ -245,5 +254,5 @@ export function mountSymbol(runtime: SymbolMotionRuntime, root: Element, symbol:
   return { element, get state() { return options.state; }, set,
     setState: (state, transition) => set({ ...options, state }, transition), effect,
     setDate: (date, timeZone, transition) => set({ ...options, date, timeZone }, transition),
-    dispose() { if (disposed) return; disposed = true; epoch++; for (const channel of [...active.keys()]) stop(channel); element.remove(); paints.clear(); stateChannels.clear(); } };
+    dispose() { if (disposed) return; disposed = true; epoch++; stopAll(); element.remove(); paints.clear(); } };
 }

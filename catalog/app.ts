@@ -72,14 +72,16 @@ function apply(next: RenderIconOptions) {
   const same = sameContent(options, next);
   const from = transitionFrom && !sameContent(transitionFrom, options) ? transitionFrom : undefined;
   const animation = select('animation').value;
-  const changedVariant = options.variant !== next.variant;
+  const changedVariant = options.variant !== next.variant, changedSize = options.size !== next.size;
   // The swatches own their sizes. The stage size alone cannot change their geometry.
   const changedSamples = !same || changedVariant || options.weight !== next.weight || options.opsz !== next.opsz;
+  const effects = currentEffects(next.variant);
   const frame = same && animation && (animation === 'transition'
     ? !changedVariant && from
-    : Object.hasOwn(currentEffects(next.variant), animation)) ? position : undefined;
+    : Object.hasOwn(effects, animation)) ? position : undefined;
+  const retain = frame !== undefined && animation !== 'transition' && !changedVariant && !effects[animation]?.parameter;
   if (frame === undefined) clearClip();
-  else {
+  else if (!retain) {
     // The other variant owns its tempo. Keep the pose without reusing the old clock.
     if (changedVariant) stop();
     clip?.stop();
@@ -89,7 +91,8 @@ function apply(next: RenderIconOptions) {
   transitionFrom = from && same ? { ...next, state: from.state, date: from.date, timeZone: from.timeZone } : options;
   options = { ...next };
   if (frame === undefined) mounted.set(options, { duration: 180, reducedMotion: input('reduce-motion').checked });
-  else seek(frame);
+  else if (!retain) seek(frame);
+  else if (changedSamples || changedSize) mounted.set(options, { duration: 0 });
   updateAnimationChoices();
   if (changedSamples) renderSizeSamples(symbol);
   updateDetail();
@@ -315,8 +318,9 @@ input('date').onchange = () => {
 };
 select('animation').onchange = () => {
   clearClip(); updateAnimationChoices();
-  if (select('animation').value) seek(0);
-  else mounted?.set(options, { duration: 0 });
+  const animation = select('animation').value;
+  if (!animation || animation === 'transition') mounted?.set(options, { duration: 0 });
+  if (animation) seek(0);
   updateDetail();
 };
 input('reduce-motion').onchange = () => {
