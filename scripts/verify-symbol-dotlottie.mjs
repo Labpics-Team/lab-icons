@@ -43,6 +43,30 @@ const alphaAt = (pixels, animation) => (x, y) => {
   const [offsetX, offsetY] = animation.meta.labIcons.offset;
   return pixels[4 * (Math.floor((y + offsetY) * 4) * animation.w * 4 + Math.floor((x + offsetX) * 4)) + 3];
 };
+// The Filled compass cuts out the moving needle but retains the positive pin.
+const compass = compileDesignSymbol({ icon: 'client-compass', master: ({ variant }) => {
+  const center = { id: 'center', kind: 'canvas', at: 'center' }, paint = { kind: 'fill' }, filled = variant === 'filled';
+  const basePartIds = filled ? ['shell'] : ['shell', 'needle'];
+  const cut = filled ? 'needle' : 'pin', target = filled ? 'shell' : 'needle';
+  const decorators = [{ id: 'cut', kind: 'knockout', partId: cut, targetPartIds: [target] }];
+  if (filled) decorators.push({ id: 'pivot', kind: 'overlay', partId: 'pin', targetPartIds: ['shell'] });
+  return { version: 1, anchors: [center], decorators, negativeSpace: [],
+    composition: { kind: 'mask-subtract', basePartIds, subtractPartIds: [cut] },
+    parts: [
+      { id: 'shell', role: 'body', geometry: { kind: 'circle', center: 'center', radius: filled ? .43 : .39 },
+        paint: filled ? paint : { kind: 'stroke', width: .08 } },
+      { id: 'needle', role: filled ? 'decorator' : 'control', anchor: 'center', paint,
+        geometry: { kind: 'ellipse', center: 'center', rx: .24, ry: .13, rotation: -45 } },
+      { id: 'pin', role: 'decorator', paint, geometry: { kind: 'circle', center: 'center', radius: .06 } },
+    ],
+  };
+}, gestures: { orient: { duration: 480, tracks: [{ partId: 'needle', property: 'rotate', stops: [[0, 0], [1, 69]] }] } } });
+const verifyCompassInk = (alpha, variant, progress, still) => {
+  assert(variant === 'filled' ? alpha(12, 12) >= 92 : alpha(12, 12) === 0,
+    'The moving needle must not erase the Filled pin or paint over the Outline pin');
+  assert(alpha(12, 3) === still(12, 3), 'The fixed compass shell cannot move');
+  if (progress === 1) assert(Math.abs(alpha(15, 9) - still(15, 9)) > 45, 'The needle changes bearing');
+};
 async function run() {
   await DotLottie.preload();
   const receipts = [], date = day => new Date(Date.UTC(2026, 0, day, 12));
@@ -53,6 +77,7 @@ async function run() {
     [calendar, { date: date(8), timeZone: 'UTC', transition: { from: {}, to: { date: date(28) } }, duration: 300 }],
     [volume, { transition: { from: { state: 'high' }, to: { state: 'mute' } }, duration: 300 }],
     [beaconStates, beaconTransition, verifyBeaconInk],
+    [compass, { gesture: 'orient', size: 16, weight: 520 }, verifyCompassInk],
   ]) {
     const exported = exportLottie(symbol, { ...request, variant, color: '#0000005e' }); assert(exported.ok, JSON.stringify(exported));
     const animation = exported.animation, width = animation.w * 4, height = animation.h * 4;
@@ -62,8 +87,8 @@ async function run() {
     let reference;
     if (verifyInk) {
       // Canvas can round a luminance matte differently to SVG; compare with its own still image.
-      const { transition, duration, ...optics } = request;
-      const still = exportLottie(symbol, { ...optics, ...transition.from, variant, color: '#0000005e' });
+      const { transition, duration, gesture, ...optics } = request;
+      const still = exportLottie(symbol, { ...optics, ...transition?.from, variant, color: '#0000005e' });
       assert(still.ok, JSON.stringify(still));
       const { animation: initial } = still;
       const rest = await mount(JSON.stringify(initial), initial.w * 4, initial.h * 4);
@@ -138,7 +163,7 @@ try {
   await page.setContent(`<!doctype html><html><body><script type="module">${bundle.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script></body></html>`);
   await page.waitForFunction(() => window.result || window.failure, undefined, { timeout: 60000 });
   const result = await page.evaluate(() => window.result ?? { error: window.failure });
-  assert(Array.isArray(result), JSON.stringify(result)); assert.equal(result.length, 88);
+  assert(Array.isArray(result), JSON.stringify(result)); assert.equal(result.length, 102);
   writeFileSync(join(output, 'receipt.json'), JSON.stringify(result, null, 2) + '\n');
   const summary = { player: '@lottiefiles/dotlottie-web@0.83.2', browser: browser.version(), comparisons: result.length, maxDelta: Math.max(...result.map(item => item.maximum)) };
   writeFileSync(join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');

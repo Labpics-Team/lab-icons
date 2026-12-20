@@ -631,25 +631,20 @@ function assertReferences(spec: Omit<ParsedDesignSpec, 'version'>): void {
   const requirePart = (id: string, at: string) => {
     if (!partIds.has(id)) fail('UNKNOWN_REFERENCE', at, `неизвестный part ${id}`);
   };
-  if (spec.composition.kind === 'mask-subtract') {
-    const composition = spec.composition;
-    const overlap = composition.basePartIds.filter((id) => composition.subtractPartIds.includes(id));
-    if (overlap.length > 0) {
-      fail('CONTRADICTORY_CONSTRAINT', 'composition', `part одновременно base и subtract: ${overlap.join(',')}`);
+  const mask = spec.composition.kind === 'mask-subtract' ? spec.composition : undefined;
+  const base = mask && new Set(mask.basePartIds), subtract = mask && new Set(mask.subtractPartIds);
+  if (base && subtract) {
+    for (const id of base) {
+      requirePart(id, 'composition.basePartIds');
+      if (subtract.has(id)) fail('CONTRADICTORY_CONSTRAINT', 'composition', `part одновременно base и subtract: ${id}`);
     }
-    for (const id of composition.basePartIds) requirePart(id, 'composition.basePartIds');
-    for (const id of composition.subtractPartIds) requirePart(id, 'composition.subtractPartIds');
-    if (!composition.basePartIds.length) {
-      fail('INVALID_VALUE', 'composition.basePartIds', 'маске нужна хотя бы одна видимая часть');
-    }
-    const classified = new Set([...composition.basePartIds, ...composition.subtractPartIds]);
-    const missing = [...partIds].filter((id) => !classified.has(id));
-    if (missing.length > 0) {
-      fail(
-        'UNDERDEFINED_CONSTRAINT',
-        'composition',
-        `mask-subtract обязан классифицировать каждую часть ровно один раз; пропущены ${missing.join(',')}`,
-      );
+    for (const id of subtract) requirePart(id, 'composition.subtractPartIds');
+    if (!base.size) fail('INVALID_VALUE', 'composition.basePartIds', 'маске нужна хотя бы одна видимая часть');
+    for (const id of partIds) {
+      if (!base.has(id) && !subtract.has(id) &&
+          !spec.decorators.some(decorator => decorator.kind === 'overlay' && decorator.partId === id)) {
+        fail('UNDERDEFINED_CONSTRAINT', 'composition', `часть ${id} должна входить в маску или быть явным overlay`);
+      }
     }
   }
   for (const decorator of spec.decorators) {
@@ -669,11 +664,10 @@ function assertReferences(spec: Omit<ParsedDesignSpec, 'version'>): void {
         'decorator part обязан иметь semantic role=decorator',
       );
     }
-    if (spec.composition.kind === 'mask-subtract') {
-      const base = new Set(spec.composition.basePartIds);
-      const subtract = new Set(spec.composition.subtractPartIds);
+    if (base && subtract) {
       const partIsSubtract = subtract.has(decorator.partId);
-      if (decorator.kind === 'knockout' ? !partIsSubtract : !base.has(decorator.partId)) {
+      if (decorator.kind === 'knockout' ? !partIsSubtract :
+          partIsSubtract || decorator.kind !== 'overlay' && !base.has(decorator.partId)) {
         fail(
           'CONTRADICTORY_CONSTRAINT',
           `decorators.${decorator.id}`,
@@ -957,6 +951,12 @@ function canonicalSpecJson(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** @internal The symbol and SVG projections use the same coverage split. */
+export function designMaskIncludes(composition: DesignComposition, id: string): boolean {
+  return composition.kind === 'mask-subtract' &&
+    (composition.basePartIds.includes(id) || composition.subtractPartIds.includes(id));
+}
+
 /** A DesignSpec owns the coverage of its unit canvas, not two copies of its paint. */
 function assembleDesignSpecSvg(parts: readonly GlyphPart[], composition: GlyphComposition, size: number, digest: string): string {
   const [opening, closing] = assembleGlyphFrame([0, 0, 1, 1], [size, size]);
@@ -973,7 +973,8 @@ function assembleDesignSpecSvg(parts: readonly GlyphPart[], composition: GlyphCo
   const frame = 'x="0" y="0" width="1" height="1"', mask = `lab-icons-design-${digest.slice(7)}`;
   return `${opening}<defs><mask id="${mask}" maskUnits="userSpaceOnUse" ${frame} mask-type="luminance">` +
     `<rect ${frame} fill="#000"/>${paint(composition.basePartIds, '#fff')}${paint(composition.subtractPartIds, '#000')}` +
-    `</mask></defs><rect ${frame} mask="url(#${mask})"/>${closing}`;
+    `</mask></defs><rect ${frame} mask="url(#${mask})"/>` +
+    assembleGlyphLayers(parts.filter(({ id }) => !designMaskIncludes(composition, id))) + closing;
 }
 
 
