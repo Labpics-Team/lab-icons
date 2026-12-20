@@ -133,11 +133,21 @@ async function verifyPlaybackBoundaries(browser, base) {
     await page.clock.runFor(400);
     assert.notEqual(await geometry(), start, 'The reverse clip must be moving before the system preference changes');
     assert.notEqual(await geometry(), end);
-    await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.clock.runFor(16);
+    // Chromium delivers media changes separately from the page's paused clock.
+    async function systemReduction(reducedMotion) {
+      await page.evaluate(() => {
+        matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', ({ matches }) => {
+          document.documentElement.dataset.systemReduced = String(matches);
+        }, { once: true });
+      });
+      await page.emulateMedia({ reducedMotion });
+      const effective = reducedMotion === 'reduce';
+      await page.locator(`html[data-system-reduced="${effective}"]`).waitFor({ state: 'attached' });
+    }
+    await systemReduction('reduce');
     assert.equal(await page.evaluate(playbackFinished, 0), true, 'System reduction must finish the active reverse');
     assert.equal(await geometry(), start, 'System reduction must keep the active direction');
-    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await systemReduction('no-preference');
     await page.clock.runFor(16);
     assert.equal(await geometry(), start, 'Turning off system reduction must not replay the clip');
 
