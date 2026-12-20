@@ -17,7 +17,7 @@ function playbackFinished(end) {
 }
 
 async function verifyPlaybackBoundaries(browser, base) {
-  const context = await browser.newContext({ reducedMotion: 'no-preference' });
+  const context = await browser.newContext({ reducedMotion: 'no-preference', acceptDownloads: true });
   try {
     const page = await context.newPage();
     const errors = [];
@@ -126,6 +126,27 @@ async function verifyPlaybackBoundaries(browser, base) {
     await page.clock.runFor(1100);
     assert.equal(await page.evaluate(playbackFinished, 0), true);
     assert.equal(await geometry(), start);
+
+    await click('reduce-motion');
+    await page.locator('#animation').selectOption('');
+    const weight = value => page.locator('#weight').evaluate((node, value) => {
+      node.value = String(value); node.dispatchEvent(new Event('input', { bubbles: true }));
+    }, value);
+    async function saveSvg() {
+      const result = page.waitForEvent('download');
+      await click('download');
+      return readFile(await (await result).path());
+    }
+    await weight(300);
+    await page.clock.runFor(200);
+    await weight(600);
+    await page.clock.runFor(90);
+    assert.equal(await page.locator('#weight-value').textContent(), '600');
+    const intermediate = await geometry();
+    const early = await saveSvg();
+    await page.clock.runFor(200);
+    assert.notEqual(await geometry(), intermediate, 'Test must save before the passive optical transition settles');
+    assert(early.equals(await saveSvg()), 'A static SVG must save the chosen weight, not the passive preview tween');
     assert.deepEqual(errors, []);
     return { roundedReverse, checks: ['fractional endpoints', 'pause near both endpoints', 'scrub from completed clip', 'reverse from completed clip', 'toggle reduced motion on paused and playing clips'] };
   } finally { await context.close(); }
