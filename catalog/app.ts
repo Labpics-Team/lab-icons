@@ -315,6 +315,9 @@ input('reduce-motion').onchange = () => {
   if (driver) driver.finish();
   else { stop(); seek(1); }
 };
+preference.addEventListener('change', () => {
+  if (preference.matches) driver?.finish();
+});
 $('play').onclick = () => play(); $('reverse').onclick = () => play(true);
 input('progress').oninput = () => { stop(); seek(Number(input('progress').value)); };
 $('reset').onclick = () => { input('size').value = '24'; input('weight').value = '400'; input('opsz').value = '24'; input('auto-optics').checked = true; $('optics-control').hidden = true; colorChanged = false; setTheme(document.documentElement.dataset.theme === 'dark'); apply({ ...options, size: 24, weight: 400, opsz: 'auto' }); };
@@ -357,7 +360,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stop(
 const query = new URLSearchParams(location.search);
 variant = query.get('variant') === 'filled' ? 'filled' : 'outline';
 for (const button of document.querySelectorAll('[data-variant]')) button.setAttribute('aria-pressed', String((button as HTMLElement).dataset.variant === variant));
-input('date').value = new Date().toISOString().slice(0, 10); input('reduce-motion').checked = preference.matches;
+input('date').value = new Date().toISOString().slice(0, 10);
 $('corpus-count').textContent = `${entries.length} символов. Два начертания. Оптика и движение.`;
 $('version').textContent = `v${version}`;
 for (const host of document.querySelectorAll<HTMLElement>('[data-icon]')) {
