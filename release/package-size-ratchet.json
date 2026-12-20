@@ -55,8 +55,8 @@
    ]
   },
   "dist/authoring/index.js": {
-   "baselineBytes": 49590,
-   "baselineGzipBytes": 19312,
+   "baselineBytes": 49612,
+   "baselineGzipBytes": 19325,
    "maxBytes": 70596,
    "maxGzipBytes": 19674,
    "allowedModules": [
