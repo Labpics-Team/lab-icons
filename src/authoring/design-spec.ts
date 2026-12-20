@@ -657,11 +657,11 @@ function assertReferences(spec: Omit<ParsedDesignSpec, 'version'>): void {
         'decorator не может одновременно быть собственной целью',
       );
     }
-    if (partsById.get(decorator.partId)?.role !== 'decorator') {
+    if (decorator.kind !== 'overlay' && partsById.get(decorator.partId)?.role !== 'decorator') {
       fail(
         'CONTRADICTORY_CONSTRAINT',
         `decorators.${decorator.id}.partId`,
-        'decorator part обязан иметь semantic role=decorator',
+        'knockout и enclosure требуют semantic role=decorator',
       );
     }
     if (base && subtract) {

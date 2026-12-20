@@ -87,9 +87,9 @@ function ring(radius = 0.24): DesignSpec {
     decorators: [{ id: 'negative', kind: 'knockout', partId: 'window', targetPartIds: ['shell'] }], negativeSpace: [],
   };
 }
-it('keeps an explicit overlay outside the compass cutout without changing the existing default mask', () => {
+it('paints meaningful content outside the compass cutout without changing the default mask', () => {
   const shell = ring(.42);
-  const pin = { id: 'pin', role: 'decorator', geometry: { kind: 'circle', center: 'center', radius: .06 },
+  const pin = { id: 'pin', role: 'content', geometry: { kind: 'circle', center: 'center', radius: .06 },
     paint: { kind: 'fill' } } as const;
   const parts: DesignSpec['parts'] = [pin, shell.parts[0]!, { ...shell.parts[1]!, anchor: 'center',
     geometry: { kind: 'ellipse', center: 'center', rx: .22, ry: .12, rotation: -45 } }];
@@ -104,6 +104,8 @@ it('keeps an explicit overlay outside the compass cutout without changing the ex
   });
   const explicit = { ...composition, basePartIds: ['shell'] };
   const compass = build(explicit);
+  const authored = compileDesignSpec({ ...shell, parts, composition: explicit, decorators }, { icon: 'client-compass' });
+  expect(authored.parts.find(part => part.id === 'pin')?.role).toBe('content');
   const source = build(composition);
   expect(source).toEqual(build({ ...composition, basePartIds: ['pin', 'shell'] }));
   expect(() => build(explicit, shell.decorators)).toThrow(expect.objectContaining({ code: 'UNDERDEFINED_CONSTRAINT' }));

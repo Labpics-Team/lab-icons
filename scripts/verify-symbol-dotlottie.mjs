@@ -57,7 +57,7 @@ const compass = compileDesignSymbol({ icon: 'client-compass', master: ({ variant
         paint: filled ? paint : { kind: 'stroke', width: .08 } },
       { id: 'needle', role: filled ? 'decorator' : 'control', anchor: 'center', paint,
         geometry: { kind: 'ellipse', center: 'center', rx: .24, ry: .13, rotation: -45 } },
-      { id: 'pin', role: 'decorator', paint, geometry: { kind: 'circle', center: 'center', radius: .06 } },
+      { id: 'pin', role: filled ? 'content' : 'decorator', paint, geometry: { kind: 'circle', center: 'center', radius: .06 } },
     ],
   };
 }, gestures: { orient: { duration: 480, tracks: [{ partId: 'needle', property: 'rotate', stops: [[0, 0], [1, 69]] }] } } });
