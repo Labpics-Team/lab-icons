@@ -128,6 +128,19 @@ async function verifyPlaybackBoundaries(browser, base) {
     assert.equal(await geometry(), start);
 
     await click('reduce-motion');
+    await scrub(1);
+    await click('reverse');
+    await page.clock.runFor(400);
+    assert.notEqual(await geometry(), start, 'The reverse clip must be moving before the system preference changes');
+    assert.notEqual(await geometry(), end);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.runFor(16);
+    assert.equal(await page.evaluate(playbackFinished, 0), true, 'System reduction must finish the active reverse');
+    assert.equal(await geometry(), start, 'System reduction must keep the active direction');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.clock.runFor(16);
+    assert.equal(await geometry(), start, 'Turning off system reduction must not replay the clip');
+
     await page.locator('#animation').selectOption('');
     const weight = value => page.locator('#weight').evaluate((node, value) => {
       node.value = String(value); node.dispatchEvent(new Event('input', { bubbles: true }));
