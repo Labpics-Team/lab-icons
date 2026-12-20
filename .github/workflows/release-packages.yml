@@ -112,6 +112,10 @@ jobs:
           VERSION: ${{ needs.resolve.outputs.version }}
           SOURCE_SHA: ${{ needs.resolve.outputs.sha }}
         run: |
+          set -o pipefail
+          # The verified archive comes from CI at this exact source SHA.
+          zstd -q --long=27 -dc native-artifact/build/repository.tar.zst |
+            tar --no-same-owner -xf - -C native-artifact build/repository
           node --test native/compose/scripts/seal-repository.test.mjs
           node native/compose/scripts/seal-repository.mjs native-artifact/build/repository "$VERSION" "$SOURCE_SHA"
       - name: Publish immutable source and Maven tags
