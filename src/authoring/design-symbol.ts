@@ -155,7 +155,7 @@ function compileVariant(options: DesignSymbolOptions, axes: OpticalAxes, variant
     const parts = paths.map((path, i) => rounded[i] && glyph.parts[i]!.topologySignature === 'MLLLZ'
       ? { ...path, d: cubicPathData(glyph.parts[i]!.d, span, true) as string } : path);
     return { weight, opsz, paths: composition.kind === 'compound'
-      ? [{ d: parts.map(part => part.d).join(''), fillRule: composition.fillRule }] : parts };
+      ? [{ ...parts[0]!, d: parts.map(part => part.d).join(''), fillRule: composition.fillRule }] : parts };
   });
   let paths: readonly OpticalPath[];
   try { paths = compileOpticalGrid({ axes, source: masters[4]!.paths, masters }).paths; }

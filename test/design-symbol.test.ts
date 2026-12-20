@@ -214,6 +214,36 @@ it('uses a fixed shared pivot and keeps legacy SVG, Lottie and Compose for movin
   expect(native.source).not.toBe(oldNative.source);
 });
 
+it('paints and moves a compound of equal rounded strokes as one shape', () => {
+  const master = ({ weight, opsz }: Position, mixed = false): DesignSpec => {
+    const source = line({ variant: 'outline', weight, opsz });
+    const width = .06 + (weight - 400) / 10000;
+    return { ...source, composition: { kind: 'compound', fillRule: 'nonzero' }, parts: [
+      { id: 'shaft', role: 'control', anchor: 'center', geometry: { kind: 'arc', center: 'center',
+        radius: .26, startAngle: 30, endAngle: 270, direction: 'cw' }, paint: { kind: 'stroke', width } },
+      { id: 'tip', role: 'control', anchor: 'center', geometry: { kind: 'line', from: 'center', to: 'end' },
+        paint: { kind: 'stroke', width: mixed ? width + .01 : width } },
+    ] };
+  };
+  const make = (duration: number) => compileDesignSymbol({ icon: 'client-cycle', master: at => master(at),
+    gestures: { cycle: { duration, tracks: [{ partId: 'shape', property: 'rotate', stops: [[0, 0], [1, 360]] }] } } });
+  const first = make(900), edit = make(620);
+  const position = { size: 16, weight: 500, opsz: 20 };
+  const svg = renderIcon(first, position);
+  expect(svg.match(/<path /g)).toHaveLength(1);
+  expect(renderIcon(edit, position)).toBe(svg);
+  expect(edit.data).toEqual(first.data);
+  const [ink] = resolveSymbolPose(edit, position).paints;
+  expect(ink).toMatchObject({ part: { id: 'shape' }, strokeWidth: expect.closeTo(1.68, 9) });
+  const clip = exportLottie(edit, { ...position, gesture: 'cycle', color: '#12121380' });
+  if (!clip.ok) throw new Error(clip.reason.message);
+  expect(clip.animation.meta.labIcons.durationMs).toBe(620);
+  expect(clip.animation.layers).toHaveLength(1);
+  expect(exportCompose(edit, { packageName: 'client.icons' }).file).toBe('ClientCycleSymbol.kt');
+  expect(() => compileDesignSymbol({ icon: 'client-cycle', master: at => master(at, true) }))
+    .toThrow(expect.objectContaining({ code: 'UNSUPPORTED_COMPOSITION' }));
+});
+
 function opticalBar(
   { weight }: Pick<Position, 'weight'>,
   linecap: 'round' | 'butt' = 'butt',
