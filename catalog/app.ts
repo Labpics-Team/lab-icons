@@ -10,6 +10,7 @@ const select = (id: string) => $<HTMLSelectElement>(id);
 const icons = createSymbolMotion(motion);
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
 const narrow = matchMedia('(max-width: 760px)');
+const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 let variant: IconVariant = 'outline';
 let selectedId = 'time';
 let familyId = '';
@@ -362,7 +363,12 @@ function setTheme(dark: boolean) {
   if (!colorChanged) input('color').value = dark ? '#ffffff' : '#101012';
   updateDetail();
 }
-$('theme').onclick = () => setTheme(document.documentElement.dataset.theme !== 'dark');
+const followSystemTheme = () => setTheme(systemTheme.matches);
+systemTheme.addEventListener('change', followSystemTheme);
+$('theme').onclick = () => {
+  systemTheme.removeEventListener('change', followSystemTheme);
+  setTheme(document.documentElement.dataset.theme !== 'dark');
+};
 // Stop the preview clock without discarding a document the browser can restore.
 window.addEventListener('pagehide', stop);
 document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
@@ -375,6 +381,6 @@ $('version').textContent = `v${version}`;
 for (const host of document.querySelectorAll<HTMLElement>('[data-icon]')) {
   const image = document.createElement('img'); image.src = `icons/${host.dataset.icon}-outline.svg`; image.alt = ''; image.width = image.height = 18; host.append(image);
 }
-setTheme(matchMedia('(prefers-color-scheme: dark)').matches); renderGrid();
+followSystemTheme(); renderGrid();
 const linkedIcon = query.get('icon');
 void choose(byId.has(linkedIcon ?? '') ? linkedIcon! : 'time', query.get('family') ?? undefined, !!linkedIcon && byId.has(linkedIcon));
