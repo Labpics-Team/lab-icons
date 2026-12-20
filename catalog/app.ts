@@ -241,11 +241,14 @@ function download(content: string | Uint8Array, type: string, filename: string) 
 }
 async function exportFile() {
   if (!symbol) return;
-  const captured = { symbol, options: { ...options }, transitionFrom, animation: select('animation').value,
-    format: select('format').value, id: selectedId, color: input('color').value as `#${string}`,
-    frame: mounted?.element.outerHTML };
+  const animation = select('animation').value, format = select('format').value;
   message('export-status');
   try {
+    // Saving a still commits the selected optics, not the preview's passive tween.
+    if (format === 'svg' && !animation) mounted?.set(options, { duration: 0 });
+    const captured = { symbol, options: { ...options }, transitionFrom, animation,
+      format, id: selectedId, color: input('color').value as `#${string}`,
+      frame: mounted?.element.outerHTML };
     if (captured.format === 'svg') {
       const svg = (captured.frame ?? renderIcon(captured.symbol, captured.options)).replaceAll('currentColor', captured.color);
       const { svgForExport } = await import('./svg-export.js');
