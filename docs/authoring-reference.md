@@ -125,10 +125,11 @@ Paint: `{ kind: 'fill' }` либо
 формами, становится pivot. Иначе сохраняется центр холста.
 
 Декоратор: `{ id, kind: 'overlay' | 'knockout' | 'enclosure', partId, targetPartIds }`.
-`partId` указывает на часть с role `decorator`; targets — другие существующие
-части. `knockout` требует `mask-subtract` и subtract-классификации. В этой
-композиции enclosure относится к base; targets всегда base. Overlay остаётся
-под маской, если входит в base, иначе рисуется поверх неё.
+Цели отношения указывают на другие существующие части.
+`overlay` сохраняет роль части: индикатор над вырезом может быть `content`.
+Он остаётся под маской, если входит в base, иначе рисуется поверх неё.
+Для `knockout` и `enclosure` нужна роль `decorator`. `knockout` требует
+маску и входит в subtract. В маске `enclosure` и цели отношений входят в base.
 Отношение не добавляет геометрию, авторазмещение или анимацию.
 
 ## Negative space
