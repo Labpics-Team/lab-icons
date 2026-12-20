@@ -293,6 +293,12 @@ try {
   await change('progress', 0);
   assert.deepEqual((await download('svg')).bytes, firstFrame,
     'Selecting a gesture must show its first frame without scrubbing');
+  await change('progress', .437);
+  await change('weight', 557);
+  const partialDraw = page.locator('#stage path[data-part][mask^="url"]');
+  assert.equal(await partialDraw.count(), 1, 'Retuning must keep the explicitly held draw');
+  await page.locator('#animation').selectOption('transition');
+  assert.equal(await partialDraw.count(), 0, 'Choosing an optical transition must reset the previous draw');
   await page.locator('#animation').selectOption('');
   assert.notDeepEqual((await download('svg')).bytes, firstFrame, 'Clearing motion restores the complete static icon');
 
