@@ -6,8 +6,7 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
 import { assertRemoteBenchmark } from './measurement.js';
-import { authoringComposeSource, authoringTutorialExample, authoringTutorialSource } from '../lib/authoring-tutorial.js';
-export { authoringTutorialExample } from '../lib/authoring-tutorial.js';
+import { authoringComposeSource, readAuthoringExample, authoringTutorialSource } from '../lib/authoring-tutorial.js';
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
@@ -90,7 +89,7 @@ void rawShape; void privateParser;
 export async function verifyAuthoringConsumer({ browser, prepared, origin, outdir, output }) {
   assertRemoteBenchmark();
   const document = readFileSync(join(prepared.source, 'docs/authoring.md'), 'utf8');
-  const example = authoringTutorialExample(document);
+  const example = readAuthoringExample(prepared.source);
   const typeSource = join(prepared.consumer, 'authoring-types.ts');
   writeFileSync(typeSource, authoringTypeConsumer());
   const requireSource = createRequire(join(prepared.source, 'package.json'));

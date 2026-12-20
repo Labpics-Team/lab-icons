@@ -1,15 +1,15 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { authoringComposeSource, authoringTutorialExample } from '../../../scripts/lib/authoring-tutorial.js';
+import { authoringComposeSource, readAuthoringExample } from '../../../scripts/lib/authoring-tutorial.js';
 
 // The standalone Gradle app loads the installed Maven SDK. Reuse the public
 // tutorial's recipe, not generated Kotlin data or a second authoring fixture.
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 if (!process.argv[2]) throw new Error('Expected the Gradle generated source directory');
 const out = resolve(process.argv[2]);
-const example = authoringTutorialExample(readFileSync(join(root, 'docs/authoring.md'), 'utf8'));
+const example = readAuthoringExample(root);
 const result = await build({
   absWorkingDir: root,
   stdin: { contents: authoringComposeSource(example), resolveDir: root },

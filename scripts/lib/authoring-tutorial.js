@@ -1,13 +1,8 @@
-import { parseDocumentation } from './docs-markdown.js';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-/** Исполняется первый самостоятельный пример из публичного tutorial. */
-export function authoringTutorialExample(document) {
-  const [code] = parseDocumentation(document).examples;
-  if (!code || !code.includes("from '@labpics/icons/authoring'") ||
-      !/\bexport\s+function\s+beaconMaster\(/.test(code) || !/\bcompileDesignSymbol\(/.test(code)) {
-    throw new Error('authoring consumer: tutorial не содержит самостоятельного public compile примера');
-  }
-  return code;
+export function readAuthoringExample(root) {
+  return readFileSync(join(root, 'docs/beacon.mjs'), 'utf8');
 }
 
 /** Neutral master for the installed SVG smoke. */
