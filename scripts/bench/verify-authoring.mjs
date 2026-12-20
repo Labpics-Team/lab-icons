@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { build } from 'esbuild';
+import { strFromU8, unzipSync } from 'fflate';
+import { parseDocumentation } from '../lib/docs-markdown.js';
 import { assertRemoteBenchmark } from './measurement.js';
 import { authoringComposeSource, readAuthoringExample, authoringTutorialSource } from '../lib/authoring-tutorial.js';
 
@@ -104,6 +106,39 @@ export async function verifyInlineSvg(page, { symbol, samples }) {
     assert.notEqual(copies[0], copies[1], 'distinct host IDs collapsed');
     assert.deepEqual(client, copies, 'client SVG differs from the server markup');
   }
+}
+
+async function verifyFileHandoff(page, consumer, document, example) {
+  const script = parseDocumentation(document).examples.find(block => block.includes("from './beacon.mjs'") && block.includes('packDotLottie('));
+  assert(script, 'The guide must include the executable file export');
+  const folder = mkdtempSync(join(consumer, 'file-handoff-'));
+  writeFileSync(join(folder, 'beacon.mjs'), example);
+  writeFileSync(join(folder, 'export-beacon.mjs'), script);
+  execFileSync(process.execPath, ['export-beacon.mjs'], { cwd: folder, stdio: 'inherit', windowsHide: true });
+
+  const archive = unzipSync(readFileSync(join(folder, 'beacon.lottie')));
+  const { animations: [entry] } = JSON.parse(strFromU8(archive['manifest.json']));
+  const clip = JSON.parse(strFromU8(archive[`a/${entry.id}.json`]));
+  const ink = clip.slots.ink.p.k.map(channel => Math.round(channel * 255)).join(',');
+  const painted = await page.evaluate(async svg => {
+    const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 96;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(image, 0, 0, 96, 96);
+      const { data } = ctx.getImageData(0, 0, 96, 96);
+      const colors = new Set();
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] === 255) colors.add(data.subarray(i, i + 3).join(','));
+      }
+      return [...colors];
+    } finally { URL.revokeObjectURL(url); }
+  }, readFileSync(join(folder, 'beacon.svg'), 'utf8'));
+  assert.deepEqual(painted, [ink], 'The exported SVG must keep the Lottie color when used as an image');
 }
 
 /** Проверка actual tarball после замеров; компилятор не попадает в готовый SVG consumer. */
@@ -210,6 +245,7 @@ writeFileSync(process.argv[3], JSON.stringify({ symbol: beacon, samples }));
     assert.equal(await page.getByRole('img', { name: 'Фокус активен' }).count(), 3);
     await page.screenshot({ path: join(output, 'authoring-consumer.png') });
     await verifyInlineSvg(page, JSON.parse(readFileSync(inlineMaterial, 'utf8')));
+    await verifyFileHandoff(page, prepared.consumer, document, example);
     const report = { sourceSha: prepared.revision, tarballSha256: prepared.tarballSha256,
       tutorialSha256: sha256(document), exampleSha256: sha256(example), browser: browser.version(),
       types: { version: typescriptVersion, resolution: 'nodenext', strict: true, negativeControls: 4, consumerSha256: sha256(readFileSync(typeSource)) },
