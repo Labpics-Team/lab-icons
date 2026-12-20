@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { installedBrowserInputs } from './lib/installed-browser-inputs.mjs';
-import { authoringTransitionSource, authoringTutorialExample } from './lib/authoring-tutorial.js';
+import { authoringTransitionSource, readAuthoringExample } from './lib/authoring-tutorial.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), output = process.env.LAB_ICONS_EVIDENCE_DIR ?? join(root, 'preview/symbol-lottie');
 mkdirSync(output, { recursive: true });
@@ -29,7 +29,7 @@ for (const name of Object.keys(manifest.icons)) {
   }
   names.push(name);
 }
-const authorExample = authoringTutorialExample(readFileSync(join(root, 'docs/authoring.md'), 'utf8'));
+const authorExample = readAuthoringExample(root);
 const source = `
 ${corpus ? '' : authoringTransitionSource(authorExample)}
 import lottie from 'lottie-web';

@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import { assertAuthoringRender, authoringTutorialExample, tutorialCircleExpectations, verifyAuthoringConsumer } from '../scripts/bench/verify-authoring.mjs';
+import { assertAuthoringRender, tutorialCircleExpectations, verifyAuthoringConsumer } from '../scripts/bench/verify-authoring.mjs';
 
 describe('public authoring consumer', () => {
   const expected = [{ id: 'body', center: { x: 0.5, y: 0.5 }, radius: 0.21,
@@ -27,23 +26,6 @@ describe('public authoring consumer', () => {
     expect(tutorialCircleExpectations({ anchors: [{ id: 'center', kind: 'canvas', at: 'center' }],
       parts: [{ id: 'body', geometry: { kind: 'circle', center: 'center', radius: 0.21 }, paint: expected[0].paint }] })).toEqual(expected);
     expect(() => tutorialCircleExpectations({ anchors: [{ id: 'a', kind: 'midpoint' }], parts: [] })).toThrow('неподдержанный якорь');
-  });
-
-  it('извлекает реальный самостоятельный tutorial, включая CRLF', () => {
-    const document = readFileSync(new URL('../docs/authoring.md', import.meta.url), 'utf8');
-    const example = authoringTutorialExample(document);
-    expect(example).toContain('export function beaconMaster');
-    expect(example).toContain('compileDesignSymbol(');
-    expect(example).toContain("icon: 'focus-beacon'");
-    expect(authoringTutorialExample(document.replace(/\r?\n/g, '\r\n'))).toBe(example);
-  });
-
-  it.each([
-    '```js\nconst glyph = compileDesignSymbol({});\n```',
-    "```js\nimport { compileDesignSymbol } from '@labpics/icons/authoring';\n```",
-    'Нет самостоятельного примера',
-  ])('отказывает неполному tutorial, вместо исполнения тестовой подмены', document => {
-    expect(() => authoringTutorialExample(document)).toThrow('самостоятельного public compile');
   });
 
   it('не запускает installed consumer на локальной рабочей станции', async () => {

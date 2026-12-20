@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
 import { installedBrowserInputs } from './lib/installed-browser-inputs.mjs';
-import { authoringTransitionSource, authoringTutorialExample } from './lib/authoring-tutorial.js';
+import { authoringTransitionSource, readAuthoringExample } from './lib/authoring-tutorial.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), output = process.env.LAB_ICONS_EVIDENCE_DIR ?? join(root, 'preview/symbol-dotlottie');
 mkdirSync(output, { recursive: true });
 const wasm = readFileSync(join(root, 'node_modules/@lottiefiles/dotlottie-web/dist/dotlottie-player.wasm')).toString('base64');
-const authoring = authoringTutorialExample(readFileSync(join(root, 'docs/authoring.md'), 'utf8'));
+const authoring = readAuthoringExample(root);
 const source = `
 ${authoringTransitionSource(authoring)}
 import { DotLottie } from '@lottiefiles/dotlottie-web';
