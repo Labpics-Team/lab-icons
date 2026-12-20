@@ -212,12 +212,12 @@ jobs:
           node scripts/generate-authoring-sample.mjs "$authored"
           ./gradlew -p consumer run --args=--headless "-PverifiedAuthoring=$authored" "-PiconsVersion=$version" "-PiconsRepository=$PWD/build/repository"
           test ! -e consumer/build/generated/authoring
-      - name: Upload Maven packages and rendering results
+      - name: Save Compose results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: lab-icons-compose-${{ github.sha }}
           path: |
-            native/compose/build/repository/
+            ${{ github.event_name != 'pull_request' && 'native/compose/build/repository/' || '' }}
             native/compose/build/test-results/
             native/compose/consumer/build/native-icons-*-headless.png
           retention-days: 7
