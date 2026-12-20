@@ -87,6 +87,40 @@ function ring(radius = 0.24): DesignSpec {
     decorators: [{ id: 'negative', kind: 'knockout', partId: 'window', targetPartIds: ['shell'] }], negativeSpace: [],
   };
 }
+it('keeps an explicit overlay outside the compass cutout without changing the existing default mask', () => {
+  const shell = ring(.42);
+  const pin = { id: 'pin', role: 'decorator', geometry: { kind: 'circle', center: 'center', radius: .06 },
+    paint: { kind: 'fill' } } as const;
+  const parts: DesignSpec['parts'] = [pin, shell.parts[0]!, { ...shell.parts[1]!, anchor: 'center',
+    geometry: { kind: 'ellipse', center: 'center', rx: .22, ry: .12, rotation: -45 } }];
+  const composition = { kind: 'mask-subtract', subtractPartIds: ['window'] } as const;
+  const decorators: DesignSpec['decorators'] = [...shell.decorators,
+    { id: 'pivot', kind: 'overlay', partId: 'pin', targetPartIds: ['shell'] }];
+  const build = (base: DesignSpec['composition'], relations = decorators) => compileDesignSymbol({
+    icon: 'client-compass', master: () => ({ ...shell, parts, composition: base, decorators: relations }),
+    gestures: { orient: { duration: 480, tracks: [{
+      partId: 'window', property: 'rotate', stops: [[0, 0], [1, 69]],
+    }] } },
+  });
+  const explicit = { ...composition, basePartIds: ['shell'] };
+  const compass = build(explicit);
+  const source = build(composition);
+  expect(source).toEqual(build({ ...composition, basePartIds: ['pin', 'shell'] }));
+  expect(() => build(explicit, shell.decorators)).toThrow(expect.objectContaining({ code: 'UNDERDEFINED_CONSTRAINT' }));
+  const [frame, cutout, pivot] = resolveSymbolPose(compass, { variant: 'filled', size: 16, weight: 520 }).paints;
+  expect([frame?.part.id, cutout?.part.id, pivot?.part.id]).toEqual(['shell', 'window', 'pin']);
+  expect(cutout?.part).toMatchObject({ negative: true, layer: frame?.part.layer });
+  expect(pivot?.part.layer).toBeUndefined();
+  expect(resolveSymbolPose(source, { variant: 'filled' }).paints[0]?.part.layer).toBeDefined();
+  const paint = exportLottie(compass, { variant: 'filled', size: 16, weight: 520, gesture: 'orient' });
+  if (!paint.ok) throw new Error(paint.reason.message);
+  expect(paint.animation.layers[0]).toMatchObject({ nm: 'pin', ks: { r: { a: 0, k: 0 } } });
+  expect(paint.animation.assets).toContainEqual(expect.objectContaining({ layers: expect.arrayContaining([
+    expect.objectContaining({ nm: 'window', ks: expect.objectContaining({ r: expect.objectContaining({ a: 1 }) }) }),
+  ]) }));
+  expect(exportCompose(compass, { packageName: 'client.icons' }).file).toBe('ClientCompassSymbol.kt');
+});
+
 it('exports the same named states that web consumers see', () => {
   const idle = compileDesignSymbol({ icon: 'client-ring', master: () => ring() });
   const active = compileDesignSymbol({ icon: 'client-active', master: () => ring(0.3) });

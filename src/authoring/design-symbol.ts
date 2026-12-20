@@ -1,4 +1,4 @@
-import { compileDesignSpec, deepFreeze, DesignSpecError, type DesignSpec, type DesignSpecGlyph } from './design-spec.js';
+import { compileDesignSpec, deepFreeze, designMaskIncludes, DesignSpecError, type DesignSpec, type DesignSpecGlyph } from './design-spec.js';
 import { sha256Hex } from '../ir/sha256.js';
 import { compileOpticalGrid, opticalScalar, type OpticalSourcePath } from '../core/optical-compile.js';
 // @ts-expect-error The same exact geometry utilities are used by DesignSpec and offline compilation.
@@ -174,15 +174,17 @@ function compileVariant(options: DesignSymbolOptions, axes: OpticalAxes, variant
   };
   const parts: readonly SymbolPart[] = composition.kind === 'compound'
     ? [{ id: 'shape', key: identity(paths[0]), pathIndex: 0, anchor: compoundPivot() }]
-    : authored.map((part, pathIndex) => {
+    : authored.map((part, pathIndex): SymbolPart => {
       const anchor = (dim: 0 | 1) => opticalScalar(part.anchor[dim] * span, (w, o) => grid[w * 3 + o]!.glyph.parts[pathIndex]!.anchor[dim] * span);
       const opticalAnchor = [anchor(0), anchor(1)] as const;
       const flatStroke = strokeProjection(grid.map(item => item.ink.get(part.id)!.direction));
-      return { id: part.id, key: identity([layer, part.id, paths[pathIndex]]), pathIndex, anchor: [opticalAnchor[0].base, opticalAnchor[1].base],
+      const coverage = designMaskIncludes(composition, part.id) ? layer : undefined;
+      return { id: part.id, key: identity([coverage, part.id, paths[pathIndex]]), pathIndex, anchor: [opticalAnchor[0].base, opticalAnchor[1].base],
         ...(opticalAnchor.some(value => value.terms.length) && { opticalAnchor }),
         ...(flatStroke.some(value => value !== 1) && { flatStroke }),
-        ...(layer && { layer, negative: cutouts!.includes(part.id) }) };
-    });
+        ...(coverage && { layer: coverage, negative: cutouts!.includes(part.id) }) };
+    // Independent overlays paint after the shared coverage, as in the authored SVG.
+    }).sort((a, b) => Number(!!b.layer) - Number(!!a.layer));
   const semantic: SymbolVariantSemantics = { paintAtRest: true, parts, effects: compileGestures(options.gestures, variant, parts) };
   return { svg: source.glyph.svg, paths, semantic };
 }
