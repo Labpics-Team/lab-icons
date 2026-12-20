@@ -134,6 +134,8 @@ function canvasBounds(timeline: Timeline) {
   let minX = 0, minY = 0, maxX = 24, maxY = 24;
   const stops = timeline.duration ? timeline.stops : [1];
   for (const [index, { start, prepared }] of timeline.bindings.entries()) {
+    // Cutouts can remove ink, never extend the painted bounds.
+    if (prepared.part.negative) continue;
     const poses = stops.map(progress => timeline.sample(progress)[index]!);
     const first = poses[0]!;
     if (!timeline.duration && (!first.alpha || !first.opacity)) continue;
@@ -167,7 +169,8 @@ function canvasBounds(timeline: Timeline) {
   }
   const origin = [Math.floor(minX), Math.floor(minY)];
   const width = Math.ceil(maxX) - origin[0]!, height = Math.ceil(maxY) - origin[1]!;
-  if (![width, height, ...origin].every(Number.isSafeInteger) || width <= 0 || height <= 0) fail('CANVAS_UNSUPPORTED', 'Lottie canvas is not representable');
+  // The bounds already contain the whole authoring viewBox.
+  if (![width, height, ...origin].every(Number.isSafeInteger)) fail('CANVAS_UNSUPPORTED', 'Lottie canvas is not representable');
   return { width, height, offset: [-origin[0]!, -origin[1]!] };
 }
 

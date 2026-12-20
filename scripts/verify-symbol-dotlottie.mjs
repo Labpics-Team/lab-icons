@@ -168,6 +168,50 @@ async function run() {
     receipts.push({ symbol: symbol.id, variant, motion: 'reduced-motion', gesture, progress: 1, maximum, ink, archiveBytes: packed.length });
     actual.dispose(); expected.dispose();
   }
+  // The cutout leaves the body at mid-gesture. Only its original central aperture can change.
+  const shutter = compileDesignSymbol({ icon: beacon.id, master: at => beaconMaster(at, .55), gestures: {
+    shutter: { duration: 320, variants: ['filled'], tracks: [
+      { partId: 'window', property: 'x', stops: [[0, 0], [.5, .65], [1, 0]] },
+    ] },
+  } });
+  for (const [size, weight] of [[16, 500], [48, 360]]) {
+    const optics = { variant: 'filled', size, weight };
+    const still = exportLottie(shutter, optics), full = exportLottie(shutter, { ...optics, gesture: 'shutter' });
+    const reduced = exportLottie(shutter, { ...optics, gesture: 'shutter', to: .5, reducedMotion: true });
+    assert(still.ok && full.ok && reduced.ok && reduced.animation.op === 1,
+      'The shutter must export both live motion and the selected one-frame pose');
+    const viewport = a => [a.w, a.h, ...a.meta.labIcons.offset, ...a.meta.labIcons.logicalViewBox];
+    const expected = viewport(still.animation);
+    assert([full, reduced].every(result => viewport(result.animation).every((value, i) => value === expected[i])),
+      'A moving cutout must not change the public canvas in a ' + size + 'px slot (width ' + full.animation.w + ' vs ' + still.animation.w + ')');
+
+    const archive = packDotLottie(full.animation);
+    const open = await mount(JSON.stringify(still.animation), size, size);
+    const play = await mount(archive.buffer, size, size);
+    const frozen = await mount(packDotLottie(reduced.animation).buffer, size, size);
+    const rest = readPixels(open.canvas), center = (size * (size / 2) + size / 2) * 4 + 3;
+    const frame = pixels => pixels.filter((_, offset) => {
+      const index = Math.floor(offset / 4), x = index % size, y = Math.floor(index / size), inset = size / 4;
+      return x < inset || x >= size - inset || y < inset || y >= size - inset;
+    });
+    const surround = frame(rest);
+    const stationary = pixels => comparePixels(surround, frame(pixels)).maximum === 0;
+    const { terminalFrame } = full.animation.meta.labIcons;
+    assert(comparePixels(rest, readPixels(play.canvas)).maximum === 0, 'The opening frame must have the still pose size');
+    play.player.setFrame(terminalFrame / 2);
+    const closed = readPixels(play.canvas), { maximum, ink } = comparePixels(closed, readPixels(frozen.canvas));
+    assert(rest[center] === 0 && closed[center] > 0 && maximum === 0,
+      'The moving cutout must close and its reduced pose must match');
+    assert(stationary(closed), 'Every pixel outside the aperture must stay fixed');
+    // Move both versions of the closed frame together; agreement alone would miss this one-pixel error.
+    const shifted = new Uint8ClampedArray(closed.length);
+    shifted.set(closed.subarray(0, -size * 4), size * 4);
+    assert(!stationary(shifted), 'The frame comparison must detect a shared one-pixel shift');
+    play.player.setFrame(terminalFrame);
+    assert(comparePixels(rest, readPixels(play.canvas)).maximum === 0, 'Reopening must restore the still pose');
+    receipts.push({ symbol: shutter.id, variant: 'filled', motion: 'shutter', size, maximum, ink, archiveBytes: archive.length });
+    open.dispose(); play.dispose(); frozen.dispose();
+  }
   window.result = receipts;
 }
 run().catch(error => { window.failure = error?.stack ?? JSON.stringify(error); });
@@ -182,7 +226,7 @@ try {
   await page.setContent(`<!doctype html><html><body><script type="module">${bundle.outputFiles[0].text.replaceAll('</script', '<\\/script')}</script></body></html>`);
   await page.waitForFunction(() => window.result || window.failure, undefined, { timeout: 60000 });
   const result = await page.evaluate(() => window.result ?? { error: window.failure });
-  assert(Array.isArray(result), JSON.stringify(result)); assert.equal(result.length, 102);
+  assert(Array.isArray(result), JSON.stringify(result)); assert.equal(result.length, 104);
   writeFileSync(join(output, 'receipt.json'), JSON.stringify(result, null, 2) + '\n');
   const summary = { player: '@lottiefiles/dotlottie-web@0.83.2', browser: browser.version(), comparisons: result.length, maxDelta: Math.max(...result.map(item => item.maximum)) };
   writeFileSync(join(output, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
