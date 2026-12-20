@@ -525,6 +525,7 @@ export function refusalModuleRunnerSource() {
 export function checkPackageArtifact({
   root = ROOT,
   verifyBrowser = false,
+  keepBuild = false,
   platform = process.platform,
   pnpmCommand = platform === 'win32' ? 'pnpm.cmd' : 'pnpm',
   comspec = process.env.ComSpec || 'cmd.exe',
@@ -1019,6 +1020,12 @@ export function checkPackageArtifact({
       );
     }
 
+    if (keepBuild) {
+      // Source checks need the full prepack output, including files not shipped in the tarball.
+      const output = join(root, 'dist');
+      rmSync(output, { recursive: true, force: true });
+      cpSync(join(cleanSource, 'dist'), output, { recursive: true });
+    }
     return result;
   } catch (error) {
     return { errors: [`package artifact smoke упал:\n${commandFailure(error)}`], files: [] };
@@ -1029,7 +1036,10 @@ export function checkPackageArtifact({
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isMain) {
-  const { errors, files } = checkPackageArtifact({ verifyBrowser: process.argv.includes('--browser') });
+  const { errors, files } = checkPackageArtifact({
+    verifyBrowser: process.argv.includes('--browser'),
+    keepBuild: process.argv.includes('--keep-build'),
+  });
   if (errors.length > 0) {
     console.error(`check-package-artifact: HARD — ${errors.length} нарушений:`);
     for (const error of errors) console.error(`  - ${error}`);
