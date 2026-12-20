@@ -130,6 +130,17 @@ function property(timeline: Timeline, terminalFrame: number, sample: (progress: 
   return { a: 1, k: entries.map(([progress, value]) => scalarFrame(progress * terminalFrame, value)) };
 }
 
+function rotationRadius({ commands, coordinates, anchor: [x, y] }: PreparedSymbolPart) {
+  let index = 0, edge = 0, handle = 0;
+  const radius = () => Math.hypot(coordinates[index++]! - x, coordinates[index++]! - y);
+  for (const command of commands) {
+    if (command === 'C') handle = Math.max(handle, radius(), radius());
+    if (command !== 'Z') edge = Math.max(edge, radius());
+  }
+  // The two cubic controls have at most 3t(1-t) <= 3/4 of the weight.
+  return edge + .75 * Math.max(0, handle - edge);
+}
+
 function canvasBounds(timeline: Timeline) {
   let minX = 0, minY = 0, maxX = 24, maxY = 24;
   const stops = timeline.duration ? timeline.stops : [1];
@@ -144,19 +155,18 @@ function canvasBounds(timeline: Timeline) {
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const xs = poses.map(pose => pose.x), ys = poses.map(pose => pose.y);
     const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
-    for (const { coordinates, anchor: [ax, ay], offsetX, strokeWidth, part } of timeline.duration ? [start, prepared] : [prepared]) {
-      const width = (strokeWidth ?? 0) / 2;
+    for (const path of timeline.duration ? [start, prepared] : [prepared]) {
+      const { anchor: [ax, ay], offsetX, strokeWidth, part } = path;
+      const radius = (strokeWidth ?? 0) / 2 + (turning ? rotationRadius(path) : 0);
       const flat = !turning && part.flatStroke;
       const c = Math.abs(cos), s = Math.abs(sin);
       const padX = flat ? Math.min(1, flat[0] * c + flat[1] * s) : 1;
       const padY = flat ? Math.min(1, flat[1] * c + flat[0] * s) : 1;
-      for (let point = 0; point < coordinates.length; point += 2) {
-        let x = coordinates[point]!, y = coordinates[point + 1]!, radius = width;
-        const dx = x - ax, dy = y - ay;
-        if (turning) {
-          radius += Math.hypot(dx, dy);
-          x = ax; y = ay;
-        } else if (angle) {
+      const points = turning ? path.anchor : path.coordinates;
+      for (let point = 0; point < points.length; point += 2) {
+        let x = points[point]!, y = points[point + 1]!;
+        if (angle) {
+          const dx = x - ax, dy = y - ay;
           x = ax + dx * cos - dy * sin;
           y = ay + dx * sin + dy * cos;
         }
