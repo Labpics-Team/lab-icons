@@ -565,8 +565,8 @@ function parseNegativeSpace(value: unknown, index: number): Required<DesignNegat
   const source = exact(value, at, ['id', 'kind', 'minimum', 'participants'], ['measurement']);
   const kind = oneOf(source.kind, NEGATIVE_SPACE_KINDS, `${at}.kind`);
   const measurement = NEGATIVE_SPACE_MEASUREMENT[kind];
-  if (Object.hasOwn(source, 'measurement') &&
-      oneOf(source.measurement, NEGATIVE_SPACE_MEASUREMENTS, `${at}.measurement`) !== measurement) {
+  const declared = Object.hasOwn(source, 'measurement') ? source.measurement : undefined;
+  if (declared !== undefined && oneOf(declared, NEGATIVE_SPACE_MEASUREMENTS, `${at}.measurement`) !== measurement) {
     fail(
       'CONTRADICTORY_CONSTRAINT',
       `${at}.measurement`,

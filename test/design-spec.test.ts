@@ -152,6 +152,12 @@ describe('DesignSpec v1', () => {
     const second = lowerDesignSpec(roundtrip);
 
     expect(roundtrip).toEqual(parsed);
+    const forwarded = {
+      ...authored, negativeSpace: authored.negativeSpace.map(clearance => ({ ...clearance, measurement: undefined })),
+    };
+    expect(parseDesignSpec(forwarded)).toEqual(parsed);
+    const invalid = { ...authored, negativeSpace: [{ ...authored.negativeSpace[0], measurement: null }] };
+    expectCode(() => parseDesignSpec(invalid), 'INVALID_VALUE');
     expect(first).toEqual(second);
     expect(compileDesignSpec(authored, { icon: 'client-beacon' }))
       .toEqual(compileDesignSpec(exact, { icon: 'client-beacon' }));
