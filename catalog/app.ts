@@ -86,7 +86,7 @@ function apply(next: RenderIconOptions) {
 function renderGrid() {
   const query = input('search').value.trim().toLowerCase().replaceAll(/[_\s]+/g, '-');
   const filter = select('filter').value;
-  const filtered = entries.filter(entry => entry.id.includes(query) && (filter === 'all' || filter === 'motion' && entry.animated || filter === 'states' && entry.families.length));
+  const filtered = entries.filter(entry => entry.id.includes(query) && (filter === 'all' || filter === 'motion' && entry.motionVariants.includes(variant) || filter === 'states' && entry.families.length));
   const fragment = document.createDocumentFragment();
   for (const entry of filtered) {
     const tile = document.createElement('button'); tile.className = 'symbol-tile'; tile.type = 'button';

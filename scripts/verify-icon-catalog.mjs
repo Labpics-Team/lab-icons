@@ -185,6 +185,26 @@ try {
       finally { URL.revokeObjectURL(url); }
     }, result.outputFiles[0].text);
   }
+  await page.goto(`${base}/?icon=cloud-checkmark`);
+  await ready();
+  const filter = page.locator('#filter');
+  for (const [id, scope] of [['cloud-checkmark', 'all'], ['volume-middle', 'states'], ['checkmark-circle', 'states']]) {
+    const tile = page.getByRole('button', { name: id, exact: true });
+    await page.locator('#search').fill(id);
+    await filter.selectOption(scope);
+    await tile.click(); await ready();
+    await filter.selectOption('motion');
+    for (const variant of ['outline', 'filled', 'outline']) {
+      await page.locator(`[data-variant="${variant}"]`).click();
+      const hasGesture = await page.locator('#animation option').evaluateAll(options =>
+        options.some(option => option.value && option.value !== 'transition'));
+      assert.equal(await tile.count(), Number(hasGesture), `${id} in ${variant}: Motion must match the gestures offered`);
+      assert.equal(await page.locator('#symbol-name').textContent(), id, 'Changing the filter must not replace the chosen symbol');
+      if (hasGesture) assert.equal(await tile.getAttribute('aria-pressed'), 'true');
+    }
+    await filter.selectOption(scope);
+    assert.equal(await tile.getAttribute('aria-pressed'), 'true', 'The selection must survive returning to all or related states');
+  }
   await page.goto(`${base}/?icon=time`);
   await ready();
   await page.evaluate(() => document.fonts.ready);
