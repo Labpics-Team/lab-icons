@@ -85,6 +85,27 @@ void rawShape; void privateParser;
 `;
 }
 
+/** Server markup must keep the same masks and paint when the client renders it. */
+export async function verifyInlineSvg(page, { symbol, samples }) {
+  const visible = page.locator('#inline-icon');
+  for (const { options, ids, standalone, copies } of samples) {
+    await page.evaluate(svg => {
+      document.body.innerHTML = '<div id="inline-first" hidden></div><div id="inline-icon" style="display:inline-flex;color:#236653"></div>';
+      document.querySelector('#inline-icon').innerHTML = svg;
+    }, standalone);
+    const reference = await visible.screenshot();
+    const client = await page.evaluate(async ({ symbol, options, ids, copies }) => {
+      const first = document.querySelector('#inline-first'), second = document.querySelector('#inline-icon');
+      first.innerHTML = copies[0]; second.innerHTML = copies[1];
+      const { renderIcon } = await import('/bundles/authoring-inline.js');
+      return ids.map(id => renderIcon(symbol, options, id));
+    }, { symbol, options, ids, copies });
+    assert((await visible.screenshot()).equals(reference), `hidden copy changed visible SVG at ${options.size}px`);
+    assert.notEqual(copies[0], copies[1], 'distinct host IDs collapsed');
+    assert.deepEqual(client, copies, 'client SVG differs from the server markup');
+  }
+}
+
 /** Проверка actual tarball после замеров; компилятор не попадает в готовый SVG consumer. */
 export async function verifyAuthoringConsumer({ browser, prepared, origin, outdir, output }) {
   assertRemoteBenchmark();
@@ -105,6 +126,7 @@ export async function verifyAuthoringConsumer({ browser, prepared, origin, outdi
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { DesignSpecError, renderGlyphSvg } from '@labpics/icons/authoring';
+import { renderIcon } from '@labpics/icons/render';
 function refuses(action, code) {
   assert.throws(action, error => error instanceof DesignSpecError && error.code === code);
 }
@@ -126,6 +148,13 @@ const renderings = [16,24,48].map(size => ({ size, svg: renderGlyphSvg(
   compileDesignSpec(spec, { icon: beacon.id, size }), { instanceId: 'docs-' + size }),
 }));
 writeFileSync(process.argv[2], JSON.stringify({ glyph, spec, renderings, compose: kotlin, refusals: 3 }));
+// A normalization that drops punctuation or folds Unicode merges these roots.
+const ids = ['panel:é', 'panel:é'];
+const samples = [16, 24].map(size => {
+  const options = { variant: 'filled', size };
+  return { options, ids, standalone: renderIcon(beacon, options), copies: ids.map(id => renderIcon(beacon, options, id)) };
+});
+writeFileSync(process.argv[3], JSON.stringify({ symbol: beacon, samples }));
 `;
   writeFileSync(source, program);
   const executable = join(prepared.consumer, 'authoring-tutorial.mjs');
@@ -136,7 +165,8 @@ writeFileSync(process.argv[2], JSON.stringify({ glyph, spec, renderings, compose
   assert(inputs.some(path => path.endsWith('/dist/authoring/compose.js')), 'sample не импортировал installed Compose exporter');
   assert(!inputs.some(path => /catalog\.json|anatomy\.json|\/dist\/(?:motion|lottie)\//.test(path)), 'authoring импортировал чужой каталог или motion');
   const material = join(output, 'authoring-material.json');
-  execFileSync(process.execPath, [executable, material], { cwd: prepared.consumer, stdio: 'inherit', windowsHide: true });
+  const inlineMaterial = join(prepared.consumer, 'authoring-inline.json');
+  execFileSync(process.execPath, [executable, material, inlineMaterial], { cwd: prepared.consumer, stdio: 'inherit', windowsHide: true });
   const result = JSON.parse(readFileSync(material, 'utf8'));
   const expected = tutorialCircleExpectations(result.spec);
   const exportedSvg = result.renderings.find(row => row.size === 24).svg;
@@ -146,6 +176,8 @@ writeFileSync(process.argv[2], JSON.stringify({ glyph, spec, renderings, compose
   const staticBundle = await build({ entryPoints: [staticSource], outfile: join(outdir, 'authoring-static.js'),
     bundle: true, format: 'esm', platform: 'browser', minify: true, metafile: true, logLevel: 'silent' });
   assert.equal(Object.keys(staticBundle.metafile.inputs).length, 1, 'готовый SVG импортирует authoring runtime');
+  await build({ stdin: { contents: "export { renderIcon } from '@labpics/icons/render';", resolveDir: prepared.consumer },
+    outfile: join(outdir, 'authoring-inline.js'), bundle: true, format: 'esm', platform: 'browser', target: 'es2022', logLevel: 'silent' });
   const page = await browser.newPage({ viewport: { width: 560, height: 180 }, deviceScaleFactor: 1 });
   try {
     await page.goto(origin);
@@ -177,6 +209,7 @@ writeFileSync(process.argv[2], JSON.stringify({ glyph, spec, renderings, compose
     assertAuthoringRender(observed, expected);
     assert.equal(await page.getByRole('img', { name: 'Фокус активен' }).count(), 3);
     await page.screenshot({ path: join(output, 'authoring-consumer.png') });
+    await verifyInlineSvg(page, JSON.parse(readFileSync(inlineMaterial, 'utf8')));
     const report = { sourceSha: prepared.revision, tarballSha256: prepared.tarballSha256,
       tutorialSha256: sha256(document), exampleSha256: sha256(example), browser: browser.version(),
       types: { version: typescriptVersion, resolution: 'nodenext', strict: true, negativeControls: 4, consumerSha256: sha256(readFileSync(typeSource)) },
