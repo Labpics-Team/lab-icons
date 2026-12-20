@@ -67,11 +67,13 @@ function sameContent(left: RenderIconOptions, right: RenderIconOptions) {
   return left.state === right.state && left.date?.getTime() === right.date?.getTime() && left.timeZone === right.timeZone;
 }
 function apply(next: RenderIconOptions) {
-  if (!mounted) return;
+  if (!mounted || !symbol) return;
   const same = sameContent(options, next);
   const from = transitionFrom && !sameContent(transitionFrom, options) ? transitionFrom : undefined;
   const animation = select('animation').value;
   const changedVariant = options.variant !== next.variant;
+  // The swatches own their sizes. The stage size alone cannot change their geometry.
+  const changedSamples = !same || changedVariant || options.weight !== next.weight || options.opsz !== next.opsz;
   const frame = same && animation && (animation === 'transition'
     ? !changedVariant && from
     : Object.hasOwn(currentEffects(next.variant), animation)) ? position : undefined;
@@ -88,6 +90,7 @@ function apply(next: RenderIconOptions) {
   if (frame === undefined) mounted.set(options, { duration: 180, reducedMotion: input('reduce-motion').checked });
   else seek(frame);
   updateAnimationChoices();
+  if (changedSamples) renderSizeSamples(symbol);
   updateDetail();
 }
 function renderGrid() {
@@ -128,18 +131,22 @@ function code() {
     (animation === 'transition' ? `view.set(${serializedOptions(options)}, { duration: ${transitionDuration} });` : `view.effect('${animation}');`) + '\n// При удалении элемента: view.dispose();';
   return `import icon from '@labpics/icons/${path}';\nimport { renderIcon } from '@labpics/icons/render';\n\n${target}element.innerHTML = renderIcon(icon, ${serializedOptions(options)});`;
 }
-function updateDetail() {
-  if (!symbol) return;
-  $('symbol-name').textContent = selectedId;
-  $('stage').style.color = input('color').value;
-  $('stage').setAttribute('aria-label', `${selectedId}, ${variant === 'outline' ? 'контур' : 'заливка'}`);
-  $('stage').style.setProperty('--preview-size', `${Math.min(192, Number(options.size) * 5)}px`);
+function renderSizeSamples(icon: IconSymbol) {
   $('samples').replaceChildren(...[16, 24, 48].map(size => {
     const sample = document.createElement('div'); sample.className = 'size-sample';
-    const art = document.createElement('span'); art.innerHTML = renderIcon(symbol!, { ...options, size }); art.style.color = input('color').value;
+    const art = document.createElement('span'); art.innerHTML = renderIcon(icon, { ...options, size });
     art.setAttribute('aria-hidden', 'true');
     const caption = document.createElement('span'); caption.textContent = `${size} px`; sample.append(art, caption); return sample;
   }));
+}
+function updateDetail() {
+  if (!symbol) return;
+  const color = input('color').value;
+  $('symbol-name').textContent = selectedId;
+  $('stage').style.color = color;
+  $('samples').style.color = color;
+  $('stage').setAttribute('aria-label', `${selectedId}, ${variant === 'outline' ? 'контур' : 'заливка'}`);
+  $('stage').style.setProperty('--preview-size', `${Math.min(192, Number(options.size) * 5)}px`);
   $('import-code').textContent = code(); $('size-value').textContent = `${options.size} px`;
   $('weight-value').textContent = String(options.weight); $('opsz-value').textContent = input('opsz').value;
   $('color-value').textContent = input('color').value.toUpperCase();
@@ -180,7 +187,7 @@ async function choose(id: string, requestedFamily?: string, present = true) {
     select('family').replaceChildren(...entry.families.map(value => new Option(value.family, value.family)));
     select('family').value = familyId;
     $('date-section').hidden = !next.semantics?.calendar;
-    updateAnimationChoices(); updateDetail(); message('load-status');
+    updateAnimationChoices(); renderSizeSamples(next); updateDetail(); message('load-status');
     $<HTMLFieldSetElement>('settings').disabled = false; $('inspector').setAttribute('aria-busy', 'false');
   } catch {
     if (ownRevision !== revision) return;

@@ -401,7 +401,10 @@ try {
   }, lottie);
   assert(previewShift > 0 && fileShifts.length === 1 && Math.abs(fileShifts[0] - previewShift) < .02,
     'At its first swing only the clapper should move, by the same amount in preview and downloaded Lottie');
+  const samplePaths = () => page.locator('#samples svg path').evaluateAll(paths => paths.map(path => path.getAttribute('d')));
+  const samplesBeforeWeight = await samplePaths();
   await change('weight', 560);
+  assert.notDeepEqual(await samplePaths(), samplesBeforeWeight, 'A weight change must retune the fixed-size samples');
   assert.equal(await page.locator('#progress').inputValue(), '0.2', 'Tailoring the weight must keep the chosen gesture frame');
   const tailoredFrame = (await download('svg')).bytes;
   await change('progress', .2);
@@ -416,6 +419,17 @@ try {
   const early = Math.ceil(ringDuration / 5 + 16);
   await page.clock.runFor(early);
   assert(await clapper('#icon') > copiedRest && await clapper('#stage') > rest, 'Both the copied example and preview must visibly ring');
+  const ringingFrame = await page.locator('#progress').inputValue();
+  const fixedSamples = page.locator('#samples svg');
+  await fixedSamples.evaluateAll(samples => { window.__fixedSizeSamples = samples; });
+  await change('size', 24);
+  await change('color', '#236653');
+  assert(await fixedSamples.evaluateAll(samples => samples.length === 3 && samples.every((sample, index) =>
+    sample === window.__fixedSizeSamples[index] && getComputedStyle(sample).fill === 'rgb(35, 102, 83)')),
+  'Changing the stage size or color must not rebuild its fixed optical samples');
+  assert.equal(await page.locator('#progress').inputValue(), ringingFrame, 'The ring keeps its phase during the edit');
+  await change('size', 16);
+  await change('color', '#c93554');
   await page.clock.runFor(Math.ceil(ringDuration * 1.2) - early);
   assert.equal(await page.evaluate(playbackFinished, 1), true, 'Preview must complete at the authored tempo');
   assert.equal(await clapper('#stage'), rest);
