@@ -306,9 +306,34 @@ try {
   const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: documentNode.nodeId, selector: '#library-title' });
   const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
   assert(fonts.length && fonts.every(font => font.isCustomFont && /Geist/.test(font.familyName)), `Unexpected rendered fonts: ${JSON.stringify(fonts)}`);
+  async function systemTheme(colorScheme) {
+    await page.evaluate(() => {
+      window.systemThemeChanged = new Promise(resolve => matchMedia('(prefers-color-scheme: dark)')
+        .addEventListener('change', ({ matches }) => resolve(matches), { once: true }));
+    });
+    await page.emulateMedia({ colorScheme });
+    assert.equal(await page.evaluate(() => window.systemThemeChanged), colorScheme === 'dark');
+  }
+
   await page.screenshot({ path: join(output, 'light.png') });
-  await page.locator('#theme').click();
+  const uncoloredPose = await geometry();
+  await systemTheme('dark');
+  assert.equal(await page.locator('#stage').evaluate(node => getComputedStyle(node).color), 'rgb(255, 255, 255)',
+    'System dark theme must reach the open preview without reloading');
+  assert.equal(await geometry(), uncoloredPose);
+  assert.match((await download('svg')).bytes.toString(), /fill="#ffffff"/);
+  assert.deepEqual(JSON.parse((await download('lottie')).bytes).slots.ink.p.k, [1, 1, 1]);
   await page.screenshot({ path: join(output, 'dark.png') });
+
+  await change('color', '#9ccc8a');
+  await systemTheme('light');
+  assert.equal(await page.locator('#color').inputValue(), '#9ccc8a', 'System theme must not replace the authored color');
+  await page.locator('#reset').click();
+
+  await page.locator('#theme').click();
+  await systemTheme('dark');
+  await systemTheme('light');
+  assert.equal(await page.locator('#color').inputValue(), '#ffffff', 'Explicit dark preview must not switch back to system light');
   await page.locator('#theme').click();
   await page.locator('#animation').selectOption('');
   const optics = await page.evaluate(() => {
