@@ -162,20 +162,31 @@ function updateDetail() {
 }
 async function choose(id: string, requestedFamily?: string, present = true) {
   const entry = byId.get(id); if (!entry) return;
-  const ownRevision = ++revision; clearClip();
-  const membership = entry.families.find(value => value.family === requestedFamily) ?? entry.families[0];
-  const key = membership ? `states/${membership.family}` : id;
-  $('inspector').setAttribute('aria-busy', 'true'); $<HTMLFieldSetElement>('settings').disabled = true;
-  $('retry').hidden = true; message('load-status', 'Загрузка символа…');
   if (present) {
     if (document.activeElement instanceof HTMLElement && !$('inspector').contains(document.activeElement)) detailOpener = document.activeElement;
     document.body.classList.add('detail-open');
     if (narrow.matches) $('close-detail').focus();
   }
   syncModal();
+  const ownRevision = ++revision;
+  const settings = $<HTMLFieldSetElement>('settings');
+  function loaded() {
+    settings.disabled = false; $('inspector').setAttribute('aria-busy', 'false'); message('load-status');
+  }
+  $('retry').hidden = true;
+  // A pending load has not replaced the mounted selection.
+  if (mounted && selectedId === id && (requestedFamily === undefined || requestedFamily === familyId)) {
+    if (settings.disabled) loaded();
+    return;
+  }
+  stop();
+  const membership = entry.families.find(value => value.family === requestedFamily) ?? entry.families[0];
+  const key = membership ? `states/${membership.family}` : id;
+  $('inspector').setAttribute('aria-busy', 'true'); settings.disabled = true; message('load-status', 'Загрузка символа…');
   try {
     const next = await load(key); if (ownRevision !== revision) return;
-    mounted?.dispose(); symbol = next; selectedId = id; familyId = membership?.family ?? ''; transitionFrom = undefined;
+    clearClip(); mounted?.dispose(); mounted = undefined;
+    symbol = next; selectedId = id; familyId = membership?.family ?? ''; transitionFrom = undefined;
     options = { size: Number(input('size').value), weight: Number(input('weight').value),
       opsz: input('auto-optics').checked ? 'auto' : Number(input('opsz').value), variant,
       ...(membership ? { state: membership.state } : {}),
@@ -191,8 +202,9 @@ async function choose(id: string, requestedFamily?: string, present = true) {
     select('family').replaceChildren(...entry.families.map(value => new Option(value.family, value.family)));
     select('family').value = familyId;
     $('date-section').hidden = !next.semantics?.calendar;
-    updateAnimationChoices(); renderSizeSamples(next); updateDetail(); message('load-status');
-    $<HTMLFieldSetElement>('settings').disabled = false; $('inspector').setAttribute('aria-busy', 'false');
+    updateAnimationChoices();
+    if (select('animation').value) seek(0);
+    renderSizeSamples(next); updateDetail(); loaded();
   } catch {
     if (ownRevision !== revision) return;
     message('load-status', 'Не удалось загрузить символ. Проверьте соединение и повторите.');
@@ -345,6 +357,7 @@ function syncModal() {
 narrow.addEventListener('change', syncModal);
 function closeDetail() {
   if (!document.body.classList.contains('detail-open')) return;
+  stop();
   document.body.classList.remove('detail-open'); syncModal();
   const opener = detailOpener?.isConnected && detailOpener.getClientRects().length ? detailOpener : input('search');
   opener.focus();
