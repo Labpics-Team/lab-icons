@@ -188,6 +188,7 @@ jobs:
       - name: Install the public npm version in an empty consumer
         env:
           VERSION: ${{ needs.resolve.outputs.version }}
+          SOURCE_SHA: ${{ needs.resolve.outputs.sha }}
           npm_config_cache: ${{ runner.temp }}/icons-public-npm-cache
         run: |
           set -euo pipefail
@@ -197,7 +198,10 @@ jobs:
           npm install "@labpics/icons@$VERSION" --ignore-scripts --no-audit --no-fund
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
-          import { readFileSync } from 'node:fs';
+          import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+          import { join } from 'node:path';
+          import { pathToFileURL } from 'node:url';
+          import { exportLottie } from '@labpics/icons/lottie';
           import plus, { outline } from '@labpics/icons/symbols/plus-circle';
           import { renderIcon } from '@labpics/icons/render';
           import { exportCompose } from '@labpics/icons/authoring/compose';
@@ -207,7 +211,26 @@ jobs:
           assert.equal(typeof createSymbolMotion, 'function');
           assert.equal(typeof exportCompose, 'function');
           assert.notEqual(renderIcon(plus, { size: 20, weight: 600 }), renderIcon(plus, { size: 20, weight: 300 }));
-          console.log('Public npm consumer: source SVG, optical weights, motion and Compose authoring passed');
+          const root = process.env.GITHUB_WORKSPACE;
+          const { authoringComposeSource, readAuthoringExample } = await import(
+            pathToFileURL(join(root, 'scripts/lib/authoring-tutorial.js')),
+          );
+          const { readAuthoredComposeArtifact } = await import(pathToFileURL(join(root, 'scripts/publish-npm.mjs')));
+          const expected = readAuthoredComposeArtifact(join(root, 'npm-artifact'), process.env.VERSION, process.env.SOURCE_SHA);
+          // Resolve the tutorial's public imports from this clean npm consumer, not the checkout.
+          writeFileSync('release-authoring.mjs', authoringComposeSource(readAuthoringExample(root)));
+          const { beacon, kotlin } = await import('./release-authoring.mjs');
+          const scan = exportLottie(beacon, { variant: 'outline', size: 16, weight: 500, gesture: 'scan', color: '#236653' });
+          assert(scan.ok, 'The public authoring SDK could not export the Beacon scan');
+          assert.equal(scan.animation.meta.labIcons.durationMs, 720);
+          const rotation = scan.animation.layers.find(layer => layer.nm === 'signal')?.ks.r;
+          assert.equal(rotation?.a, 1, 'The authored signal must move, not just export a static icon');
+          assert.deepEqual(rotation.k.map(key => key.s[0]), [0, 12, 330, 360]);
+          assert.deepEqual(kotlin.map(({ file }) => file).sort(), readdirSync(expected).sort());
+          for (const { file, source } of kotlin) {
+            assert(Buffer.from(source).equals(readFileSync(join(expected, file))), file + ' differs from the native-verified source');
+          }
+          console.log('Public npm consumer: source SVG, optical weights, authored Lottie motion and native-verified Compose bytes passed');
           NODE
 
   verify-public:
