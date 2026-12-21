@@ -50,17 +50,24 @@ function makeTimeline(symbol: IconSymbol, request: LottieExportRequest) {
   if (transition && [transition.from, transition.to].some(endpoint => Object.keys(endpoint).some(key => !(renderKeys as readonly string[]).includes(key)))) throw new TypeError('Unknown transition icon options');
   const first = resolveSymbolPose(symbol, transition ? { ...common, ...transition.from } : common);
   const last = transition ? resolveSymbolPose(symbol, { ...common, ...transition.to }) : first;
-  const gestureName = request.gesture?.startsWith(`${first.selected.id}.`) ? request.gesture.slice(first.selected.id.length + 1) : request.gesture;
-  const gesture: SymbolGesture | undefined = gestureName === undefined || !Object.hasOwn(first.semantic.effects, gestureName) ? undefined : first.semantic.effects[gestureName];
-  if (gestureName !== undefined && !gesture) fail('MOTION_UNAVAILABLE', `Symbol ${first.selected.id} has no gesture ${gestureName}`);
-  if (gesture) validateGesture(gesture, first.paints);
+  let gestureName = request.gesture;
+  let gesture: SymbolGesture | undefined;
+  if (gestureName !== undefined) {
+    const prefix = `${first.selected.id}.`;
+    if (gestureName.startsWith(prefix)) gestureName = gestureName.slice(prefix.length);
+    const { effects } = first.semantic;
+    if (Object.hasOwn(effects, gestureName)) gesture = effects[gestureName];
+    if (!gesture) fail('MOTION_UNAVAILABLE', `Symbol ${first.selected.id} has no gesture ${gestureName}`);
+    validateGesture(gesture!, first.paints);
+  }
   const linear = gesture?.parameter === 'elapsed-hours';
-  const from = request.from === undefined ? 0 : request.from, to = request.to === undefined ? 1 : request.to;
+  // An endpoint-only request starts at the authored rest; a whole clip starts at zero.
+  const { from = request.to !== undefined && !linear ? gesture?.rest ?? 0 : 0, to = 1 } = request;
   if (![from, to].every(Number.isFinite) || !linear && (from < 0 || from > 1 || to < 0 || to > 1)) throw new RangeError('Invalid gesture interval');
   if (!gesture && !transition && ['from', 'to', 'duration', 'reducedMotion'].some(key => Object.hasOwn(request, key))) {
     throw new TypeError('Motion options require a gesture or transition');
   }
-  const requestedDuration = request.duration === undefined ? gesture?.duration ?? (transition ? 180 : 0) : request.duration;
+  const { duration: requestedDuration = gesture?.duration ?? (transition ? 180 : 0) } = request;
   if (!Number.isFinite(requestedDuration) || requestedDuration < 0) throw new RangeError('Lottie duration must be finite and nonnegative');
   const duration = request.reducedMotion || gesture && from === to ? 0 : requestedDuration;
   const target = new Map(last.paints.map(paint => [paint.part.key, paint]));

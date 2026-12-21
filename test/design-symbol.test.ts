@@ -48,6 +48,23 @@ it('keeps the exact authored center, samples physical width and pivot, and expor
   expect(packDotLottie(encoded.animation).length).toBeGreaterThan(100);
 });
 
+it('moves from the authored rest for a destination and preserves explicit clips', () => {
+  const neutral = .5;
+  const symbol = compileDesignSymbol({ icon: 'client-arm', master: line, gestures: {
+    level: { rest: neutral, duration: 400, tracks: [
+      { partId: 'arm', property: 'rotate', stops: [[0, -50], [neutral, 0], [1, 50]] },
+    ] },
+  } });
+  const exportClip = (interval: { from?: number; to?: number } = {}) => {
+    const result = exportLottie(symbol, { size: 16, weight: 520, gesture: 'level', ...interval });
+    if (!result.ok) throw new Error(result.reason.message);
+    return result.animation;
+  };
+  expect(exportClip({ to: .25 })).toEqual(exportClip({ from: neutral, to: .25 }));
+  expect(exportClip({ from: 0, to: .25 }).meta.labIcons).toMatchObject({ from: 0, to: .25 });
+  expect(exportClip()).toEqual(exportClip({ from: 0, to: 1 }));
+});
+
 // A supported renderer must never quietly change an open stroke or the pivot of a gesture.
 it('keeps the Compose artifact drawable by the published numeric renderer', () => {
   const turn = { duration: 300, tracks: [{ partId: 'arm', property: 'rotate', stops: [[0, 0], [1, 90]] }] } as const;

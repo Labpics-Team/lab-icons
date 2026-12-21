@@ -304,15 +304,15 @@
   },
   "one-family-lottie": {
    "entry": "import time from '@labpics/icons/symbols/time';\nimport { exportLottie } from '@labpics/icons/lottie';\nconsole.log(exportLottie(time, { gesture: 'advance' }));\n",
-   "baselineBytes": 53013,
-   "baselineGzipBytes": 20275,
+   "baselineBytes": 52951,
+   "baselineGzipBytes": 20272,
    "maxBytes": 53013,
    "maxGzipBytes": 20275
   },
   "one-family-dotlottie": {
    "entry": "import time from '@labpics/icons/symbols/time';\nimport { exportLottie, packDotLottie } from '@labpics/icons/lottie';\nconst result = exportLottie(time, { gesture: 'advance' });\nconsole.log(result.ok && packDotLottie(result.animation));\n",
-   "baselineBytes": 61093,
-   "baselineGzipBytes": 24182,
+   "baselineBytes": 61031,
+   "baselineGzipBytes": 24179,
    "maxBytes": 61093,
    "maxGzipBytes": 24182
   }
