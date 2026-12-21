@@ -613,6 +613,67 @@ try {
   releaseModule(); await ready(); await page.unroute('**/assets/*');
   assert.equal(await page.locator('#inspector').isVisible(), false);
   assert.equal(await page.evaluate(() => document.activeElement.dataset.id), 'paw');
+
+  await page.goto(base); await ready();
+  await page.locator('[data-variant="filled"]').click();
+  await filter.selectOption('motion');
+  await page.locator('#search').fill('checkmark');
+  const currentTile = page.getByRole('button', { name: 'checkmark-circle', exact: true });
+  await currentTile.click(); await ready();
+  await change('size', 16); await change('weight', 537);
+  await page.locator('#auto-optics').uncheck();
+  await change('opsz', 41); await change('color', '#236653');
+  const animation = page.locator('#animation');
+  const phase = page.locator('#progress');
+  await animation.selectOption('draw'); await change('progress', .437);
+  const reopenedSVG = (await download('svg')).bytes;
+  const reopenedMotion = (await download('dotlottie')).bytes;
+  await page.keyboard.press('Escape');
+  assert.equal(await currentTile.evaluate(node => node === document.activeElement), true);
+  await currentTile.click(); await ready();
+  assert.equal(await phase.inputValue(), '0.437', 'Reopening the chosen symbol must keep its pause');
+  assert((await download('svg')).bytes.equals(reopenedSVG), 'Reopening must keep the authored SVG pose and optics');
+  assert((await download('dotlottie')).bytes.equals(reopenedMotion), 'Reopening must keep the full authored motion');
+
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 1000)));
+  await page.locator('#play').evaluate(button => button.click());
+  await page.clock.runFor(64);
+  assert.equal(await page.locator('#play-label').textContent(), 'Пауза');
+  await page.keyboard.press('Escape');
+  const stopped = await geometry();
+  const stoppedPhase = await phase.inputValue();
+  await page.clock.runFor(1000);
+  assert.equal(await geometry(), stopped, 'A hidden inspector must not keep playing');
+  await page.clock.resume();
+
+  const otherTile = page.getByRole('button', { name: 'checkmark', exact: true });
+  const otherModule = '**/assets/checkmark-*.js';
+  let releaseOther;
+  const holdOther = new Promise(resolve => { releaseOther = resolve; });
+  await page.route(otherModule, async route => { await holdOther; await route.continue(); });
+  const otherRequested = page.waitForRequest(otherModule);
+  await otherTile.click();
+  const pending = await otherRequested;
+  try {
+    assert.equal(await page.locator('#inspector').getAttribute('aria-busy'), 'true');
+    await page.keyboard.press('Escape');
+    await currentTile.click(); await ready();
+  } finally { releaseOther(); }
+  await page.evaluate(url => import(url).then(() => {}), pending.url());
+  await page.unroute(otherModule);
+  assert.equal(await phase.inputValue(), stoppedPhase);
+  assert.equal(await geometry(), stopped, 'Reopening the still-selected symbol must keep its pause and ignore the late load');
+
+  await page.keyboard.press('Escape');
+  await otherTile.click(); await ready();
+  assert.equal(await animation.inputValue(), 'draw');
+  assert.equal(await phase.inputValue(), '0', 'A different symbol must start its own drawing');
+  const freshSVG = (await download('svg')).bytes;
+  await change('progress', .437);
+  assert(!(await download('svg')).bytes.equals(freshSVG), 'The new drawing must have a distinct middle frame');
+  await change('progress', 0);
+  assert((await download('svg')).bytes.equals(freshSVG), 'The actual first frame must agree with the new progress');
+
   // Check what remains on screen after running the published integration code.
   const examples = async file => parseDocumentation(await readFile(join(root, 'docs', file), 'utf8')).examples;
   const render = await examples('render-symbols.md');
@@ -687,6 +748,6 @@ try {
   assert.deepEqual(await playbackTransition(false), opticsFirst,
     'Styling after choosing Play → Pause must keep the same fitted endpoints in preview, copied example and downloaded Lottie');
   assert.deepEqual(errors, []); assert.deepEqual(failed, []);
-  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'partial cutout survives theme repaint', 'authored timing across preview, copied example and downloads', 'styling preserves both semantic transition endpoints', 'optics preserve the chosen export mode', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'portable SVG snapshots', 'date', 'mobile focus and async close'] }, null, 2) + '\n');
+  await writeFile(join(output, 'receipt.json'), JSON.stringify({ errors, failed, symbols: 330, fonts, playbackBoundaries, checks: ['light/dark/mobile', 'rendered Cyrillic font', 'working copied code and color', 'partial cutout survives theme repaint', 'authored timing across preview, copied example and downloads', 'styling preserves both semantic transition endpoints', 'optics preserve the chosen export mode', 'play/pause/scrub/reverse/reduced motion', 'SVG/Lottie/dotLottie downloads', 'portable SVG snapshots', 'date', 'mobile focus and async close', 'reopening a selected pose'] }, null, 2) + '\n');
   console.log('Catalog: 330 symbols, rendered Geist, working copy, playback, SVG/Lottie/dotLottie downloads, mobile focus and async close');
 } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
